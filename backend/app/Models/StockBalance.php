@@ -13,6 +13,7 @@ class StockBalance extends Model
     protected $guarded = ['id', 'company_id'];
 
     public $timestamps = false;
+    protected $hidden = ['batch_key'];
 
     protected $casts = ['qty' => 'float'];
 

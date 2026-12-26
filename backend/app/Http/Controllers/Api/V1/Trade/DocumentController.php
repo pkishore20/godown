@@ -28,8 +28,8 @@ class DocumentController extends Controller
         return Document::with('party:id,name')->where('type', $type->value)
             ->when($request->query('status'), fn ($q, $s) => $q->where('status', $s))
             ->when($request->query('party_id'), fn ($q, $p) => $q->where('party_id', (int) $p))
-            ->when($request->query('q'), fn ($q, $t) => $q->where(fn ($w) => $w->where('number', 'ilike', $this->like($t))
-                ->orWhereHas('party', fn ($p) => $p->where('name', 'ilike', $this->like($t)))))
+            ->when($request->query('q'), fn ($q, $t) => $q->where(fn ($w) => $w->whereLike('number', $this->like($t))
+                ->orWhereHas('party', fn ($p) => $p->whereLike('name', $this->like($t)))))
             ->orderByDesc('date')->orderByDesc('id')->paginate($this->perPage($request));
     }
 

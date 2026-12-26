@@ -59,7 +59,7 @@ class InsightController extends Controller
 
     public function missions()
     {
-        return Mission::with('assignee:id,name')->orderByRaw('progress >= target')->orderByRaw('due_date asc nulls last')->limit(200)->get();
+        return Mission::with('assignee:id,name')->orderByRaw('progress >= target')->orderByRaw('due_date is null')->orderBy('due_date')->limit(200)->get();
     }
 
     /** Names only: managers assign missions without the right to manage users. */

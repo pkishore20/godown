@@ -33,15 +33,16 @@ class StockLedgerService
             $locked = Item::whereKey($item->id)->lockForUpdate()->firstOrFail();
             $companyId = $this->tenant->id();
 
-            $balance = DB::selectOne(
-                'INSERT INTO stock_balances (company_id, warehouse_id, item_id, batch_id, qty) VALUES (?, ?, ?, ?, ?)
-                 ON CONFLICT (warehouse_id, item_id, batch_id) DO UPDATE SET qty = stock_balances.qty + EXCLUDED.qty
-                 RETURNING qty',
-                [$companyId, $warehouseId, $locked->id, $batchId, $qty]
+            DB::table('stock_balances')->upsert(
+                [['company_id' => $companyId, 'warehouse_id' => $warehouseId, 'item_id' => $locked->id, 'batch_id' => $batchId, 'qty' => $qty]],
+                ['warehouse_id', 'item_id', 'batch_key'],
+                ['qty' => DB::raw(sprintf('stock_balances.qty + (%.3F)', $qty))]
             );
+            $balance = (float) DB::table('stock_balances')
+                ->where(['warehouse_id' => $warehouseId, 'item_id' => $locked->id, 'batch_key' => $batchId ?? 0])->value('qty');
 
-            if ($qty < 0 && (float) $balance->qty < -0.0005 && ! Company::findOrFail($companyId)->setting('allow_negative_stock')) {
-                throw new RuleViolationException("Not enough stock of {$locked->name} (short by ".round(-$balance->qty, 3)." {$locked->unit}).");
+            if ($qty < 0 && $balance < -0.0005 && ! Company::findOrFail($companyId)->setting('allow_negative_stock')) {
+                throw new RuleViolationException("Not enough stock of {$locked->name} (short by ".round(-$balance, 3)." {$locked->unit}).");
             }
 
             $cost = $unitCost ?? (float) $locked->avg_cost;

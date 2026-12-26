@@ -22,8 +22,8 @@ class ItemController extends Controller
     {
         $items = Item::query()
             ->withSum('balances as on_hand', 'qty')
-            ->when($request->query('q'), fn ($q, $term) => $q->where(fn ($w) => $w->where('name', 'ilike', $this->like($term))
-                ->orWhere('sku', 'ilike', $this->like($term))->orWhere('barcode', $term)))
+            ->when($request->query('q'), fn ($q, $term) => $q->where(fn ($w) => $w->whereLike('name', $this->like($term))
+                ->orWhereLike('sku', $this->like($term))->orWhere('barcode', $term)))
             ->when($request->query('category'), fn ($q, $c) => $q->where('category', $c))
             ->when($request->boolean('low'), fn ($q) => $q->where('reorder_level', '>', 0)->whereRaw('(select coalesce(sum(qty),0) from stock_balances b where b.item_id = items.id) <= items.reorder_level'))
             ->when(! $request->boolean('all'), fn ($q) => $q->where('is_active', true))
@@ -100,7 +100,7 @@ class ItemController extends Controller
             ->select('batches.*')
             ->selectRaw('(select coalesce(sum(qty),0) from stock_balances b where b.batch_id = batches.id) as on_hand')
             ->when($request->boolean('expiring'), fn ($q) => $q->whereDate('expiry_date', '<=', now()->addDays($days)))
-            ->orderByRaw('expiry_date asc nulls last')
+            ->orderByRaw('expiry_date is null')->orderBy('expiry_date')
             ->paginate($this->perPage($request));
     }
 

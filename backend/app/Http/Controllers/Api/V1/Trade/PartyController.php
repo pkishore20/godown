@@ -19,7 +19,7 @@ class PartyController extends Controller
 
         $parties = Party::where('type', $type)
             ->select('parties.*')->selectRaw(Party::DUE_SQL.' as due')
-            ->when($request->query('q'), fn ($q, $t) => $q->where(fn ($w) => $w->where('name', 'ilike', $this->like($t))->orWhere('phone', 'ilike', $this->like($t))))
+            ->when($request->query('q'), fn ($q, $t) => $q->where(fn ($w) => $w->whereLike('name', $this->like($t))->orWhereLike('phone', $this->like($t))))
             ->orderBy('name')->paginate($this->perPage($request));
 
         if (Party::hidesDues($type, $request->user())) {

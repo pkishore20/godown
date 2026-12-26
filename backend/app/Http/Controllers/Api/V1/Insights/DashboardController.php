@@ -88,9 +88,9 @@ class DashboardController extends Controller
         $types = array_values(array_filter(array_map(fn ($t) => $role->can($t->module().'.view') ? $t->value : null, DocType::cases())));
 
         return [
-            'items' => Item::where(fn ($w) => $w->where('name', 'ilike', $this->like($q))->orWhere('sku', 'ilike', $this->like($q))->orWhere('barcode', $q))->limit(8)->get(['id', 'name', 'sku']),
-            'parties' => Party::whereIn('type', $sides)->where('name', 'ilike', $this->like($q))->limit(8)->get(['id', 'name', 'type']),
-            'documents' => Document::whereIn('type', $types)->where('number', 'ilike', $this->like($q))->limit(8)->get(['id', 'number', 'type', 'total', 'status']),
+            'items' => Item::where(fn ($w) => $w->whereLike('name', $this->like($q))->orWhereLike('sku', $this->like($q))->orWhere('barcode', $q))->limit(8)->get(['id', 'name', 'sku']),
+            'parties' => Party::whereIn('type', $sides)->whereLike('name', $this->like($q))->limit(8)->get(['id', 'name', 'type']),
+            'documents' => Document::whereIn('type', $types)->whereLike('number', $this->like($q))->limit(8)->get(['id', 'number', 'type', 'total', 'status']),
         ];
     }
 

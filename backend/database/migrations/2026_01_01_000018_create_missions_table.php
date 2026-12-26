@@ -1,0 +1,27 @@
+<?php
+
+use Illuminate\Database\Migrations\Migration;
+use Illuminate\Database\Schema\Blueprint;
+use Illuminate\Support\Facades\Schema;
+
+return new class extends Migration
+{
+    public function up(): void
+    {
+        Schema::create('missions', function (Blueprint $t) {
+            $t->id();
+            $t->foreignId('company_id')->constrained()->cascadeOnDelete();
+            $t->string('title');
+            $t->foreignId('assignee_id')->nullable()->constrained('users')->nullOnDelete();
+            $t->date('due_date')->nullable();
+            $t->unsignedInteger('target')->default(1);
+            $t->unsignedInteger('progress')->default(0);
+            $t->timestamps();
+        });
+    }
+
+    public function down(): void
+    {
+        Schema::dropIfExists('missions');
+    }
+};

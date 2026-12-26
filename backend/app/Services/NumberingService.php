@@ -17,13 +17,15 @@ class NumberingService
         $start = $date->month >= 4 ? $date->year : $date->year - 1;
         $fy = sprintf('%02d%02d', $start % 100, ($start + 1) % 100);
 
-        $row = DB::selectOne(
-            'INSERT INTO number_sequences (company_id, type, fy, next) VALUES (?, ?, ?, 2)
-             ON CONFLICT (company_id, type, fy) DO UPDATE SET next = number_sequences.next + 1
-             RETURNING next - 1 AS n',
-            [$this->tenant->id(), $type, $fy]
-        );
+        $key = ['company_id' => $this->tenant->id(), 'type' => $type, 'fy' => $fy];
 
-        return sprintf('%s/%s/%04d', $prefix, $fy, $row->n);
+        // The upsert locks the row until commit, so the read below sees only our own increment.
+        $n = DB::transaction(function () use ($key) {
+            DB::table('number_sequences')->upsert([$key + ['next' => 2]], array_keys($key), ['next' => DB::raw('number_sequences.next + 1')]);
+
+            return DB::table('number_sequences')->where($key)->value('next') - 1;
+        });
+
+        return sprintf('%s/%s/%04d', $prefix, $fy, $n);
     }
 }
