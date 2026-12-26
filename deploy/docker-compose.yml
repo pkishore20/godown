@@ -1,0 +1,47 @@
+# docker compose -f deploy/docker-compose.yml up -d --build   (needs deploy/.env.production and deploy/certs/)
+x-api: &api
+  build: { context: .., dockerfile: deploy/Dockerfile.api }
+  env_file: .env.production
+  restart: unless-stopped
+  depends_on: { db: { condition: service_healthy } }
+x-web: &web
+  build: { context: .., dockerfile: deploy/Dockerfile.web }
+  restart: unless-stopped
+
+services:
+  db:
+    image: postgres:17-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: inventory
+      POSTGRES_USER: ${DB_USERNAME:?set DB_USERNAME}
+      POSTGRES_PASSWORD: ${DB_PASSWORD:?set DB_PASSWORD}
+    volumes: [pgdata:/var/lib/postgresql/data]
+    healthcheck: { test: ["CMD-SHELL", "pg_isready -U $$POSTGRES_USER -d inventory"], interval: 5s, retries: 20 }
+  backup:
+    image: postgres:17-alpine
+    restart: unless-stopped
+    depends_on: { db: { condition: service_healthy } }
+    environment: { PGPASSWORD: "${DB_PASSWORD}", PGUSER: "${DB_USERNAME}" }
+    volumes: [./backups:/backups]
+    entrypoint: ["sh", "-c", "while true; do pg_dump -h db -Fc inventory > /backups/inventory-$$(date +%F).dump; find /backups -mtime +14 -delete; sleep 86400; done"]
+  migrate:
+    <<: *api
+    restart: "no"
+    command: php artisan migrate --force
+  api1: *api
+  api2: *api
+  web1: *web
+  web2: *web
+  lb:
+    image: nginx:1.27-alpine
+    restart: unless-stopped
+    ports: ["80:80", "443:443"]
+    environment: { DOMAIN: "${DOMAIN:?set DOMAIN}" }
+    depends_on: [api1, api2, web1, web2]
+    volumes:
+      - ./nginx.conf:/etc/nginx/templates/default.conf.template:ro
+      - ./godown_api.conf:/etc/nginx/godown_api.conf:ro
+      - ./certs:/etc/nginx/certs:ro
+
+volumes: { pgdata: {} }

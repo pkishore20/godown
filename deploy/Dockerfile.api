@@ -1,0 +1,15 @@
+FROM composer:2 AS vendor
+WORKDIR /app
+COPY backend/composer.json backend/composer.lock ./
+RUN composer install --no-dev --no-scripts --no-autoloader --prefer-dist --ignore-platform-reqs
+COPY backend/ .
+RUN composer dump-autoload --optimize --no-dev
+
+FROM php:8.3-fpm-alpine
+RUN apk add --no-cache libpq icu-libs && apk add --no-cache --virtual .build $PHPIZE_DEPS postgresql-dev icu-dev \
+    && docker-php-ext-install pdo_pgsql intl opcache && apk del .build
+WORKDIR /var/www
+COPY --from=vendor /app .
+RUN chown -R www-data:www-data storage bootstrap/cache
+USER www-data
+CMD ["sh", "-c", "php artisan config:cache && php artisan route:cache && exec php-fpm"]

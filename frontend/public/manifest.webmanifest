@@ -1,0 +1,23 @@
+{
+  "id": "/",
+  "name": "Godown Inventory",
+  "short_name": "Godown",
+  "description": "Stock, billing, purchases and GST.",
+  "start_url": "/m",
+  "scope": "/",
+  "display": "standalone",
+  "orientation": "any",
+  "background_color": "#f5f7fa",
+  "theme_color": "#1e2230",
+  "categories": ["business", "productivity"],
+  "icons": [
+    { "src": "/icons/icon-192.png", "sizes": "192x192", "type": "image/png" },
+    { "src": "/icons/icon-512.png", "sizes": "512x512", "type": "image/png" },
+    { "src": "/icons/maskable-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
+  ],
+  "shortcuts": [
+    { "name": "Quick sale", "url": "/m/sale" },
+    { "name": "Find an item", "url": "/m/item" },
+    { "name": "Receive goods", "url": "/m/receive" }
+  ]
+}
