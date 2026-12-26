@@ -1,7 +1,3 @@
-"use client";
-import { useParams } from "next/navigation";
-import DocView from "@/components/trade/DocView";
+import DocScreen from "@/features/documents/components/DocScreen";
 
-export default function Page() {
-  return <DocView id={useParams<{ id: string }>().id} />;
-}
+export default DocScreen;

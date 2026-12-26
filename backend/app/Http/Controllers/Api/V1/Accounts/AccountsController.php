@@ -3,31 +3,26 @@
 namespace App\Http\Controllers\Api\V1\Accounts;
 
 use App\Http\Controllers\Controller;
+use App\Http\Requests\Accounts\PeriodRequest;
+use App\Http\Requests\Accounts\SaveExpenseRequest;
 use App\Models\Branch;
 use App\Models\Expense;
 use App\Services\Accounts\AccountsService;
-use App\Services\Audit;
+use App\Services\AuditService;
 use Illuminate\Http\Request;
 
 class AccountsController extends Controller
 {
     public function __construct(private AccountsService $accounts) {}
 
-    public static function range(Request $request): array
+    public function overview(PeriodRequest $request)
     {
-        $data = $request->validate(['from' => 'nullable|date_format:Y-m-d', 'to' => 'nullable|date_format:Y-m-d']);
-
-        return [$data['from'] ?? now()->startOfMonth()->toDateString(), $data['to'] ?? now()->toDateString()];
+        return $this->accounts->overview(...$request->period());
     }
 
-    public function overview(Request $request)
+    public function gst(PeriodRequest $request)
     {
-        return $this->accounts->overview(...self::range($request));
-    }
-
-    public function gst(Request $request)
-    {
-        return $this->accounts->gst(...self::range($request));
+        return $this->accounts->gst(...$request->period());
     }
 
     public function valuation()
@@ -35,9 +30,9 @@ class AccountsController extends Controller
         return $this->accounts->valuation();
     }
 
-    public function tally(Request $request)
+    public function tally(PeriodRequest $request)
     {
-        [$from, $to] = self::range($request);
+        [$from, $to] = $request->period();
 
         return response($this->accounts->tallyXml($from, $to), 200, [
             'Content-Type' => 'application/xml',
@@ -50,18 +45,9 @@ class AccountsController extends Controller
         return Expense::with('branch:id,name')->orderByDesc('date')->orderByDesc('id')->paginate($this->perPage($request));
     }
 
-    public function saveExpense(Request $request, Audit $audit, ?int $id = null)
+    public function saveExpense(SaveExpenseRequest $request, AuditService $audit, ?int $id = null)
     {
-        $data = $request->validate([
-            'branch_id' => 'required|integer',
-            'date' => 'required|date_format:Y-m-d',
-            'category' => 'required|string|max:60',
-            'vendor' => 'nullable|string|max:190',
-            'amount' => 'required|numeric|gt:0|max:999999999',
-            'tax_amount' => 'nullable|numeric|min:0|lte:amount',
-            'method' => 'required|in:cash,upi,bank,card,cheque',
-            'notes' => 'nullable|string|max:500',
-        ]);
+        $data = $request->validated();
         Branch::findOrFail($data['branch_id']);
         $data['tax_amount'] ??= 0;
         $expense = $id ? Expense::findOrFail($id) : new Expense;
@@ -71,7 +57,7 @@ class AccountsController extends Controller
         return response()->json($expense, $id ? 200 : 201);
     }
 
-    public function deleteExpense(int $id, Audit $audit)
+    public function deleteExpense(int $id, AuditService $audit)
     {
         $expense = Expense::findOrFail($id);
         $expense->delete();

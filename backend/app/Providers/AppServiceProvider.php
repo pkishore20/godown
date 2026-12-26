@@ -6,6 +6,7 @@ use App\Support\Tenant;
 use Illuminate\Cache\RateLimiting\Limit;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Http\Request;
+use Illuminate\Http\Resources\Json\JsonResource;
 use Illuminate\Support\Facades\RateLimiter;
 use Illuminate\Support\ServiceProvider;
 
@@ -18,6 +19,8 @@ class AppServiceProvider extends ServiceProvider
 
     public function boot(): void
     {
+        // The frontend reads objects as they are, without a "data" wrapper.
+        JsonResource::withoutWrapping();
         Model::preventSilentlyDiscardingAttributes(! $this->app->isProduction());
 
         RateLimiter::for('api', fn (Request $r) => Limit::perMinute((int) config('app.api_rate_limit'))->by($r->user()?->id ?: $r->ip()));

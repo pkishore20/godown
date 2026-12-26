@@ -2,8 +2,8 @@
 
 namespace App\Models;
 
-use App\Models\Concerns\BelongsToCompany;
-use App\Models\Concerns\HidesCosts;
+use App\Traits\BelongsToCompany;
+use App\Traits\HidesCosts;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 

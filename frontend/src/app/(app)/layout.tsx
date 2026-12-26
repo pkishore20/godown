@@ -1,5 +1,5 @@
-import Shell from "@/components/Shell";
+import Shell from "@/features/layout/components/Shell";
 
 export default function AppLayout({ children }: { children: React.ReactNode }) {
-  return <Shell>{children}</Shell>;
+    return <Shell>{children}</Shell>;
 }

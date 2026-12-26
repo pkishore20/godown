@@ -27,6 +27,8 @@ class InsightService
     public function decisions(): array
     {
         $company = Company::findOrFail($this->tenant->id());
+        $lowStock = (bool) $company->setting('low_stock_alerts');
+        $overdue = (bool) $company->setting('overdue_alerts');
         $items = $this->stocked()->get();
         $out = [];
         $add = function (string $key, string $kind, string $severity, string $title, string $detail, string $link, float $value = 0) use (&$out) {
@@ -34,7 +36,7 @@ class InsightService
         };
 
         foreach ($items as $i) {
-            if ($i->reorder_level > 0 && $i->on_hand <= $i->reorder_level) {
+            if ($lowStock && $i->reorder_level > 0 && $i->on_hand <= $i->reorder_level) {
                 $add("reorder:{$i->id}", 'reorder', $i->on_hand <= 0 ? 'high' : 'medium', "Reorder {$i->name}", 'Only '.(float) $i->on_hand." {$i->unit} left; reorder level {$i->reorder_level}.", '/purchases/reorder', $i->reorder_qty * $i->purchase_price);
             }
             if ($i->sale_price > 0 && $i->avg_cost > $i->sale_price) {
@@ -48,9 +50,11 @@ class InsightService
                 $add("dead:{$i->id}", 'dead_stock', 'low', "{$i->name} has not moved in 60 days", 'Consider a discount or a return to the supplier.', "/items/{$i->id}", $i->on_hand * $i->avg_cost);
             }
         }
-        Document::with('party:id,name')->where('type', 'invoice')->where('status', '!=', 'cancelled')->whereColumn('settled', '<', 'total')
-            ->whereDate('due_date', '<', now())->orderBy('due_date')->limit(50)->get()
-            ->each(fn ($d) => $add("overdue:{$d->id}", 'collect', 'high', 'Collect '.number_format($d->balance, 2).' from '.($d->party->name ?? 'walk-in'), "{$d->number} was due {$d->due_date->format('d M')}.", "/sales/invoice/{$d->id}", $d->balance));
+        if ($overdue) {
+            Document::with('party:id,name')->where('type', 'invoice')->where('status', '!=', 'cancelled')->whereColumn('settled', '<', 'total')
+                ->whereDate('due_date', '<', now())->orderBy('due_date')->limit(50)->get()
+                ->each(fn ($d) => $add("overdue:{$d->id}", 'collect', 'high', 'Collect '.number_format($d->balance, 2).' from '.($d->party->name ?? 'walk-in'), "{$d->number} was due {$d->due_date->format('d M')}.", "/sales/invoice/{$d->id}", $d->balance));
+        }
         Batch::with('item:id,name')->whereDate('expiry_date', '<=', now()->addDays((int) $company->setting('expiry_alert_days')))
             ->whereRaw('(select coalesce(sum(qty),0) from stock_balances b where b.batch_id = batches.id) > 0')->get()
             ->each(fn ($b) => $add("expiry:{$b->id}", 'expiry', $b->expiry_date->isPast() ? 'high' : 'medium', "{$b->item->name} batch {$b->batch_no} ".($b->expiry_date->isPast() ? 'has expired' : 'expires soon'), "Expiry {$b->expiry_date->format('d M Y')}.", '/items/batches'));

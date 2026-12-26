@@ -3,14 +3,16 @@
 namespace App\Http\Controllers\Api\V1\Stock;
 
 use App\Http\Controllers\Controller;
+use App\Http\Requests\Stock\SaveBranchRequest;
+use App\Http\Requests\Stock\SaveWarehouseRequest;
+use App\Http\Requests\Stock\StoreStockOrderRequest;
 use App\Models\Branch;
 use App\Models\StockBalance;
 use App\Models\StockOrder;
 use App\Models\Warehouse;
-use App\Services\PlanLimit;
+use App\Services\PlanLimitService;
 use App\Services\Stock\StockOrderService;
 use Illuminate\Http\Request;
-use Illuminate\Validation\Rule;
 
 class StockController extends Controller
 {
@@ -24,14 +26,9 @@ class StockController extends Controller
         ], fn ($v) => $v !== null));
     }
 
-    public function saveWarehouse(Request $request, ?int $id = null)
+    public function saveWarehouse(SaveWarehouseRequest $request, ?int $id = null)
     {
-        $data = $request->validate([
-            'name' => 'required|string|max:120',
-            'code' => ['required', 'string', 'max:10', Rule::unique('warehouses')->where('company_id', $this->companyId())->ignore($id)],
-            'branch_id' => 'required|integer',
-            'is_active' => 'boolean',
-        ]);
+        $data = $request->validated();
         Branch::findOrFail($data['branch_id']);
         $warehouse = $id ? Warehouse::findOrFail($id) : new Warehouse;
         $warehouse->fill($data)->save();
@@ -44,13 +41,9 @@ class StockController extends Controller
         return Branch::orderBy('name')->get();
     }
 
-    public function saveBranch(Request $request, PlanLimit $limit, ?int $id = null)
+    public function saveBranch(SaveBranchRequest $request, PlanLimitService $limit, ?int $id = null)
     {
-        $data = $request->validate([
-            'name' => 'required|string|max:120',
-            'code' => ['required', 'string', 'max:10', Rule::unique('branches')->where('company_id', $this->companyId())->ignore($id)],
-            'address' => 'nullable|string|max:500',
-        ]);
+        $data = $request->validated();
         if (! $id) {
             $limit->ensureRoom('branches', Branch::count());
         }
@@ -80,24 +73,9 @@ class StockController extends Controller
         return StockOrder::with('lines.item', 'lines.batch', 'warehouse', 'toWarehouse')->findOrFail($id);
     }
 
-    public function createOrder(Request $request, StockOrderService $service)
+    public function createOrder(StoreStockOrderRequest $request, StockOrderService $service)
     {
-        $data = $request->validate([
-            'type' => 'required|in:transfer,adjustment,count,opening',
-            'warehouse_id' => 'required|integer',
-            'to_warehouse_id' => 'required_if:type,transfer|integer',
-            'reason' => 'required_if:type,adjustment|nullable|string|max:255',
-            'lines' => 'required|array|min:1|max:500',
-            'lines.*.item_id' => 'required|integer',
-            'lines.*.batch_id' => 'nullable|integer',
-            'lines.*.batch_no' => 'nullable|string|max:40',
-            'lines.*.expiry_date' => 'nullable|date',
-            'lines.*.qty' => 'required|numeric|min:-99999999|max:99999999',
-            'lines.*.unit_cost' => 'nullable|numeric|min:0|max:99999999',
-        ]);
-        if ($data['type'] === 'count') {
-            $request->validate(['lines.*.qty' => 'min:0']);
-        }
+        $data = $request->validated();
 
         return response()->json($service->create($data['type'], $data), 201);
     }

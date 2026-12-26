@@ -3,66 +3,45 @@
 namespace App\Http\Controllers\Api\V1\Trade;
 
 use App\Http\Controllers\Controller;
+use App\Http\Requests\Trade\SavePartyRequest;
+use App\Http\Resources\PartyResource;
 use App\Models\Party;
 use App\Models\PriceList;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Gate;
 
 class PartyController extends Controller
 {
     public function index(Request $request)
     {
         $type = $request->query('type') === 'supplier' ? 'supplier' : 'customer';
-        $this->authorizeSide($request, $type, 'view');
+        Gate::authorize('viewAny', [Party::class, $type]);
 
         $parties = Party::where('type', $type)
             ->select('parties.*')->selectRaw(Party::DUE_SQL.' as due')
             ->when($request->query('q'), fn ($q, $t) => $q->where(fn ($w) => $w->where('name', 'ilike', $this->like($t))->orWhere('phone', 'ilike', $this->like($t))))
             ->orderBy('name')->paginate($this->perPage($request));
 
-        if ($this->hidesDues($request, $type)) {
+        if (Party::hidesDues($type, $request->user())) {
             $parties->getCollection()->each->makeHidden(['due', 'opening_balance']);
         }
 
         return $parties;
     }
 
-    public function show(Request $request, int $id)
+    public function show(int $id)
     {
         $party = Party::findOrFail($id);
-        $this->authorizeSide($request, $party->type, 'view');
+        Gate::authorize('view', $party);
 
-        if ($this->hidesDues($request, $party->type)) {
-            return $party->makeHidden('opening_balance')->toArray() + [
-                'documents' => $party->documents()->orderByDesc('date')->orderByDesc('id')->limit(100)->get(),
-                'payments' => [],
-            ];
-        }
-
-        return $party->toArray() + [
-            'due' => $party->due(),
-            'documents' => $party->documents()->orderByDesc('date')->orderByDesc('id')->limit(100)->get(),
-            'payments' => $party->payments()->orderByDesc('date')->orderByDesc('id')->limit(100)->get(),
-        ];
+        return new PartyResource($party);
     }
 
-    public function save(Request $request, ?int $id = null)
+    public function save(SavePartyRequest $request, ?int $id = null)
     {
-        $data = $request->validate([
-            'type' => ($id ? 'sometimes' : 'required').'|in:customer,supplier',
-            'name' => ($id ? 'sometimes' : 'required').'|string|max:190',
-            'gstin' => ['nullable', 'regex:/^[0-9]{2}[A-Z0-9]{13}$/'],
-            'state_code' => 'nullable|digits:2',
-            'phone' => 'nullable|string|max:20',
-            'email' => 'nullable|email|max:190',
-            'address' => 'nullable|string|max:500',
-            'credit_limit' => 'numeric|min:0|max:999999999',
-            'payment_terms_days' => 'integer|min:0|max:365',
-            'price_list_id' => 'nullable|integer',
-            'opening_balance' => 'numeric|min:-999999999|max:999999999',
-            'is_active' => 'boolean',
-        ]);
+        $data = $request->validated();
         $party = $id ? Party::findOrFail($id) : new Party;
-        $this->authorizeSide($request, $party->type ?? $data['type'], 'edit');
+        $id ? Gate::authorize('update', $party) : Gate::authorize('create', [Party::class, $data['type']]);
         if ($id) {
             unset($data['type']);
         }
@@ -75,17 +54,5 @@ class PartyController extends Controller
         $party->fill($data)->save();
 
         return response()->json($party, $id ? 200 : 201);
-    }
-
-    /** What is owed to a supplier adds up to purchase prices. */
-    private function hidesDues(Request $request, string $type): bool
-    {
-        return $type === 'supplier' && ! $request->user()->role->can('costs.view');
-    }
-
-    private function authorizeSide(Request $request, string $type, string $ability): void
-    {
-        $module = $type === 'customer' ? 'sales' : 'purchases';
-        abort_unless($request->user()->role->can("$module.$ability"), 403, 'Your role does not allow this.');
     }
 }

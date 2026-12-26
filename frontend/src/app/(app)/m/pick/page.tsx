@@ -1,1 +1,3 @@
-export { default } from "../../sales/pick-pack/page";
+import PickPackScreen from "@/features/documents/components/PickPackScreen";
+
+export default PickPackScreen;

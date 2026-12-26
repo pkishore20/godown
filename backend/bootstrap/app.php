@@ -1,6 +1,6 @@
 <?php
 
-use App\Exceptions\RuleViolation;
+use App\Exceptions\RuleViolationException;
 use App\Http\Middleware\RejectMalformedInput;
 use App\Http\Middleware\RequirePermission;
 use App\Http\Middleware\SecurityHeaders;
@@ -27,7 +27,7 @@ return Application::configure(basePath: dirname(__DIR__))
     })
     ->withExceptions(function (Exceptions $exceptions): void {
         $exceptions->shouldRenderJsonWhen(fn (Request $request) => $request->is('api/*'));
-        $exceptions->render(fn (RuleViolation $e) => response()->json(['message' => $e->getMessage()], 422));
+        $exceptions->render(fn (RuleViolationException $e) => response()->json(['message' => $e->getMessage()], 422));
         $exceptions->render(function (UniqueConstraintViolationException $e) {
             return response()->json(['message' => 'That already exists (duplicate value).'], 422);
         });

@@ -1,2 +1,5 @@
-import Payments from "@/components/trade/Payments";
-export default function Page() { return <Payments direction="out" />; }
+import PaymentList from "@/features/payments/components/PaymentList";
+
+export default function Page() {
+    return <PaymentList direction="out" />;
+}

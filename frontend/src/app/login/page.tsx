@@ -1,2 +1,4 @@
-import AuthForm from "@/components/AuthForm";
-export default function Page() { return <AuthForm mode="login" />; }
+import AuthForm from "@/features/auth/components/AuthForm";
+export default function Page() {
+    return <AuthForm mode="login" />;
+}

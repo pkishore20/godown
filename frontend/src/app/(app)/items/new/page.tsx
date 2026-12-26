@@ -1,6 +1,3 @@
-import ItemForm from "@/components/ItemForm";
-import { PageHead } from "@/components/ui";
+import NewItemScreen from "@/features/items/components/NewItemScreen";
 
-export default function NewItem() {
-  return <><PageHead title="New item" /><ItemForm /></>;
-}
+export default NewItemScreen;

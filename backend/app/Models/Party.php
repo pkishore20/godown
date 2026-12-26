@@ -2,7 +2,7 @@
 
 namespace App\Models;
 
-use App\Models\Concerns\BelongsToCompany;
+use App\Traits\BelongsToCompany;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
@@ -48,5 +48,11 @@ class Party extends Model
     public function priceList(): BelongsTo
     {
         return $this->belongsTo(PriceList::class);
+    }
+
+    /** What is owed to a supplier adds up to purchase prices. */
+    public static function hidesDues(string $type, User $user): bool
+    {
+        return $type === 'supplier' && ! $user->role->can('costs.view');
     }
 }

@@ -2,7 +2,7 @@
 
 namespace Tests\Feature;
 
-use App\Http\Controllers\Api\V1\Payments\CollectionController;
+use App\Services\Payments\CollectionService;
 use Illuminate\Http\UploadedFile;
 use Tests\TestCase;
 
@@ -51,7 +51,7 @@ class AccountsAndCollectionsTest extends TestCase
         $body = ['reference' => 'UTR1', 'amount' => 100, 'narration' => 'for '.$invoice->json('number')];
         $url = "/api/v1/webhooks/collections/{$owner->company_id}";
         $this->postJson($url, $body, ['X-Signature' => 'bad'])->assertUnauthorized();
-        $signature = hash_hmac('sha256', json_encode($body), CollectionController::webhookSecret($owner->company_id));
+        $signature = hash_hmac('sha256', json_encode($body), CollectionService::webhookSecret($owner->company_id));
         $this->postJson($url, $body, ['X-Signature' => $signature])->assertOk()->assertJsonPath('status', 'matched');
         $this->postJson($url, $body, ['X-Signature' => $signature])->assertOk();
 

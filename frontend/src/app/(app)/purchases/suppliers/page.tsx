@@ -1,3 +1,5 @@
-"use client";
-import { PartyList } from "@/components/trade/Parties";
-export default function Page() { return <PartyList type="supplier" />; }
+import PartyList from "@/features/parties/components/PartyList";
+
+export default function Page() {
+    return <PartyList type="supplier" />;
+}

@@ -158,4 +158,11 @@ class HardeningTest extends TestCase
         $this->postJson('/api/v1/documents', ['type' => 'invoice', 'warehouse_id' => $warehouse, 'lines' => [['item_id' => $item, 'qty' => 1]]])->assertNotFound();
         $this->assertSame([], $this->getJson('/api/v1/stock')->json('data'));
     }
+
+    public function test_a_count_cannot_be_negative(): void
+    {
+        $this->company();
+        $this->postJson('/api/v1/stock-orders', ['type' => 'count', 'warehouse_id' => $this->warehouseId(), 'lines' => [['item_id' => $this->item(), 'qty' => -1]]])
+            ->assertUnprocessable()->assertJsonValidationErrorFor('lines.0.qty');
+    }
 }

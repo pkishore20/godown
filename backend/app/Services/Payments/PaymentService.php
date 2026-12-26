@@ -3,19 +3,19 @@
 namespace App\Services\Payments;
 
 use App\Enums\DocType;
-use App\Exceptions\RuleViolation;
+use App\Exceptions\RuleViolationException;
 use App\Models\Collection;
 use App\Models\Document;
 use App\Models\Party;
 use App\Models\Payment;
-use App\Services\Audit;
+use App\Services\AuditService;
 use App\Services\Documents\DocumentService;
-use App\Services\Numbering;
+use App\Services\NumberingService;
 use Illuminate\Support\Facades\DB;
 
 class PaymentService
 {
-    public function __construct(private Numbering $numbering, private Audit $audit) {}
+    public function __construct(private NumberingService $numbering, private AuditService $audit) {}
 
     /** @param array{party_id?:int|null,amount:float,method:string,date?:string,reference?:string,notes?:string,allocations?:list<array{document_id:int,amount:float}>} $data */
     public function record(string $direction, array $data): Payment
@@ -25,10 +25,10 @@ class PaymentService
             $party = isset($data['party_id']) ? Party::findOrFail($data['party_id']) : null;
             $type = $direction === 'in' ? DocType::Invoice : DocType::Bill;
             if (! $party && ($direction !== 'in' || empty($data['allocations']))) {
-                throw new RuleViolation("Choose a {$type->partyType()}.");
+                throw new RuleViolationException("Choose a {$type->partyType()}.");
             }
             if ($party && $party->type !== $type->partyType()) {
-                throw new RuleViolation("Choose a {$type->partyType()}.");
+                throw new RuleViolationException("Choose a {$type->partyType()}.");
             }
             $amount = round((float) $data['amount'], 2);
             $date = $data['date'] ?? now()->toDateString();
@@ -47,10 +47,10 @@ class PaymentService
                 $doc = Document::whereKey($a['document_id'])->lockForUpdate()->firstOrFail();
                 $value = round((float) $a['amount'], 2);
                 if ($doc->type !== $type || $doc->party_id !== $party?->id || $doc->status === 'cancelled') {
-                    throw new RuleViolation("{$doc->number} cannot take this payment.");
+                    throw new RuleViolationException("{$doc->number} cannot take this payment.");
                 }
                 if ($value <= 0 || $value > $doc->balance + 0.001) {
-                    throw new RuleViolation("{$doc->number} only has {$doc->balance} due.");
+                    throw new RuleViolationException("{$doc->number} only has {$doc->balance} due.");
                 }
                 $payment->allocations()->create(['document_id' => $doc->id, 'amount' => $value]);
                 $doc->settled = round($doc->settled + $value, 2);
@@ -59,7 +59,7 @@ class PaymentService
                 $used += $value;
             }
             if ($used > $amount + 0.001) {
-                throw new RuleViolation('Allocations exceed the payment amount.');
+                throw new RuleViolationException('Allocations exceed the payment amount.');
             }
 
             $this->audit->log('payment', "{$payment->number} {$amount} ".($direction === 'in' ? 'from' : 'to').' '.($party->name ?? 'walk-in'), 'payment', $payment->id);
@@ -82,7 +82,7 @@ class PaymentService
         return DB::transaction(function () use ($payment) {
             $payment = Payment::whereKey($payment->id)->lockForUpdate()->firstOrFail();
             if ($payment->status === 'cancelled') {
-                throw new RuleViolation('Already cancelled.');
+                throw new RuleViolationException('Already cancelled.');
             }
             foreach ($payment->allocations as $a) {
                 $doc = Document::whereKey($a->document_id)->lockForUpdate()->firstOrFail();

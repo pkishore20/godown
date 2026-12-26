@@ -127,7 +127,7 @@ Known: `phpstan` reports one existing finding, an `env()` call in `backend/boots
 ## 5. Rules when changing code
 
 - Every tenant table has `company_id`, filtered by a global scope. Another company's ids must return 404 or 422.
-- Stock changes only through `StockLedger`, inside one transaction.
+- Stock changes only through `StockLedgerService`, inside one transaction.
 - Totals are computed on the server; never trust client values.
 - Posted documents are never edited: cancel and re-issue.
 - Purchase cost, average cost and profit must stay hidden from roles without the `costs.view` permission (sales, warehouse), in both API responses and screens. `tests/Feature/CostVisibilityTest.php` covers this.

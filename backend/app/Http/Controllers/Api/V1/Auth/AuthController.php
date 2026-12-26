@@ -3,6 +3,9 @@
 namespace App\Http\Controllers\Api\V1\Auth;
 
 use App\Http\Controllers\Controller;
+use App\Http\Requests\Auth\LoginRequest;
+use App\Http\Requests\Auth\RegisterRequest;
+use App\Http\Resources\SessionResource;
 use App\Models\Branch;
 use App\Models\Company;
 use App\Models\User;
@@ -11,23 +14,13 @@ use App\Support\Tenant;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\DB;
-use Illuminate\Validation\Rules\Password;
 use Illuminate\Validation\ValidationException;
 
 class AuthController extends Controller
 {
-    public function register(Request $request, Tenant $tenant)
+    public function register(RegisterRequest $request, Tenant $tenant)
     {
-        // Resellers who provision customers themselves turn public signup off.
-        abort_unless(config('app.allow_signup'), 403, 'Sign up is closed. Contact your software provider.');
-
-        $data = $request->validate([
-            'company' => 'required|string|max:120',
-            'name' => 'required|string|max:80',
-            'email' => 'required|email|max:190|unique:users,email',
-            'password' => ['required', Password::min(8)->letters()->numbers()],
-            'state_code' => 'nullable|digits:2',
-        ]);
+        $data = $request->validated();
 
         $user = DB::transaction(function () use ($data, $tenant) {
             $company = Company::create(['name' => $data['company'], 'state_code' => $data['state_code'] ?? '33', 'email' => $data['email']]);
@@ -46,19 +39,19 @@ class AuthController extends Controller
         Auth::guard('web')->login($user);
         $request->session()->regenerate();
 
-        return response()->json($this->profile($user), 201);
+        return (new SessionResource($user))->response()->setStatusCode(201);
     }
 
-    public function login(Request $request)
+    public function login(LoginRequest $request)
     {
-        $data = $request->validate(['email' => 'required|email', 'password' => 'required|string', 'remember' => 'boolean']);
+        $data = $request->validated();
 
         if (! Auth::guard('web')->attempt(['email' => strtolower($data['email']), 'password' => $data['password'], 'is_active' => true], $data['remember'] ?? false)) {
             throw ValidationException::withMessages(['email' => 'Email or password is incorrect.']);
         }
         $request->session()->regenerate();
 
-        return $this->profile($request->user('web'));
+        return new SessionResource($request->user('web'));
     }
 
     public function logout(Request $request)
@@ -72,18 +65,6 @@ class AuthController extends Controller
 
     public function me(Request $request)
     {
-        return $this->profile($request->user());
-    }
-
-    private function profile(User $user): array
-    {
-        $company = $user->company;
-
-        return [
-            'user' => ['id' => $user->id, 'name' => $user->name, 'email' => $user->email, 'role' => $user->role->value, 'branch_id' => $user->branch_id],
-            'permissions' => $user->role->permissions(),
-            'company' => ['id' => $company->id, 'name' => $company->name, 'gstin' => $company->gstin, 'state_code' => $company->state_code, 'address' => $company->address, 'phone' => $company->phone, 'email' => $company->email, 'plan' => $company->plan,
-                'settings' => array_merge(Company::DEFAULT_SETTINGS, $company->settings ?? [])],
-        ];
+        return new SessionResource($request->user());
     }
 }

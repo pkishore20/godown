@@ -2,7 +2,7 @@
 
 namespace App\Services\Payments;
 
-use App\Exceptions\RuleViolation;
+use App\Exceptions\RuleViolationException;
 use App\Models\Collection;
 use App\Models\Document;
 use App\Models\PaymentLink;
@@ -11,6 +11,12 @@ use Illuminate\Support\Facades\DB;
 /** Records money seen by the bank/gateway and matches it to invoices. */
 class CollectionService
 {
+    /** Every company signs its webhook calls with its own secret. */
+    public static function webhookSecret(int $companyId): string
+    {
+        return hash_hmac('sha256', "company:{$companyId}", (string) config('services.collections.secret'));
+    }
+
     public function __construct(private PaymentService $payments) {}
 
     /** Idempotent on reference: replaying the same bank line or webhook changes nothing. */
@@ -34,10 +40,10 @@ class CollectionService
         return DB::transaction(function () use ($row, $doc) {
             $row = Collection::whereKey($row->id)->lockForUpdate()->firstOrFail();
             if ($row->status === 'matched') {
-                throw new RuleViolation('This receipt is already matched.');
+                throw new RuleViolationException('This receipt is already matched.');
             }
             if ($doc->type->value !== 'invoice' || ! $doc->party_id || $doc->balance <= 0) {
-                throw new RuleViolation('Choose an unpaid invoice with a customer.');
+                throw new RuleViolationException('Choose an unpaid invoice with a customer.');
             }
             $payment = $this->payments->record('in', [
                 'party_id' => $doc->party_id, 'amount' => $row->amount, 'method' => 'bank', 'date' => $row->date->toDateString(), 'reference' => $row->reference,

@@ -3,7 +3,7 @@
 namespace App\Services\Documents;
 
 use App\Enums\DocType;
-use App\Exceptions\RuleViolation;
+use App\Exceptions\RuleViolationException;
 use App\Models\Batch;
 use App\Models\Company;
 use App\Models\Document;
@@ -12,10 +12,10 @@ use App\Models\Item;
 use App\Models\Party;
 use App\Models\Payment;
 use App\Models\Warehouse;
-use App\Services\Audit;
-use App\Services\Numbering;
+use App\Services\AuditService;
+use App\Services\NumberingService;
 use App\Services\Payments\PaymentService;
-use App\Services\Stock\StockLedger;
+use App\Services\Stock\StockLedgerService;
 use App\Support\Tenant;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
@@ -24,10 +24,10 @@ class DocumentService
 {
     public function __construct(
         private Tenant $tenant,
-        private StockLedger $ledger,
-        private TaxCalculator $tax,
-        private Numbering $numbering,
-        private Audit $audit,
+        private StockLedgerService $ledger,
+        private TaxCalculatorService $tax,
+        private NumberingService $numbering,
+        private AuditService $audit,
         private PaymentService $payments,
     ) {}
 
@@ -40,19 +40,19 @@ class DocumentService
             $source = $this->resolveSource($type, $data['source_id'] ?? null);
 
             if ($party && $party->type !== $type->partyType()) {
-                throw new RuleViolation("Choose a {$type->partyType()} for this document.");
+                throw new RuleViolationException("Choose a {$type->partyType()} for this document.");
             }
             $walkInReturn = $type === DocType::CreditNote && $source && ! $source->party_id;
             if (! $party && $type !== DocType::Invoice && ! $walkInReturn) {
-                throw new RuleViolation('A '.$type->partyType().' is required.');
+                throw new RuleViolationException('A '.$type->partyType().' is required.');
             }
             if ($source && $source->party_id !== $party?->id) {
-                throw new RuleViolation('The party must match the source document.');
+                throw new RuleViolationException('The party must match the source document.');
             }
 
             // A return with no original to check it against is open-ended credit: approvers only.
             if (! $source && in_array($type, [DocType::CreditNote, DocType::DebitNote], true) && ! auth()->user()?->role->can('approve')) {
-                throw new RuleViolation('Raise the return from its original '.($type === DocType::CreditNote ? 'invoice' : 'bill').', or ask a manager.');
+                throw new RuleViolationException('Raise the return from its original '.($type === DocType::CreditNote ? 'invoice' : 'bill').', or ask a manager.');
             }
 
             $date = Carbon::parse($data['date'] ?? now())->startOfDay();
@@ -118,7 +118,7 @@ class DocumentService
         return DB::transaction(function () use ($doc) {
             $doc = Document::whereKey($doc->id)->lockForUpdate()->firstOrFail();
             if ($doc->status !== 'pending_approval') {
-                throw new RuleViolation('This document is not waiting for approval.');
+                throw new RuleViolationException('This document is not waiting for approval.');
             }
             $doc->update(['status' => $doc->type->initialStatus()]);
             $this->postStock($doc, $doc->type->stockDirection($doc->source?->type));
@@ -133,13 +133,13 @@ class DocumentService
         return DB::transaction(function () use ($doc, $reason) {
             $doc = Document::whereKey($doc->id)->lockForUpdate()->firstOrFail();
             if (in_array($doc->status, ['cancelled', 'rejected'], true)) {
-                throw new RuleViolation('Already cancelled.');
+                throw new RuleViolationException('Already cancelled.');
             }
             if ($doc->children()->where('status', '!=', 'cancelled')->exists()) {
-                throw new RuleViolation('Cancel the documents raised from this one first.');
+                throw new RuleViolationException('Cancel the documents raised from this one first.');
             }
             if ($doc->allocations()->exists()) {
-                throw new RuleViolation('Cancel the payments recorded against this document first.');
+                throw new RuleViolationException('Cancel the payments recorded against this document first.');
             }
 
             $this->ledger->reverse('document', $doc->id);
@@ -183,10 +183,10 @@ class DocumentService
         // Lock so two users cannot convert the same quantities at once.
         $source = Document::whereKey($sourceId)->lockForUpdate()->firstOrFail();
         if (! in_array($source->type, $type->sources(), true)) {
-            throw new RuleViolation("A {$type->value} cannot be raised from a {$source->type->value}.");
+            throw new RuleViolationException("A {$type->value} cannot be raised from a {$source->type->value}.");
         }
         if (in_array($source->status, ['cancelled', 'pending_approval', 'rejected'], true)) {
-            throw new RuleViolation("{$source->number} is {$source->status} and cannot be used.");
+            throw new RuleViolationException("{$source->number} is {$source->status} and cannot be used.");
         }
 
         return $source;
@@ -199,7 +199,7 @@ class DocumentService
         $factor = 1.0;
         if ($unit !== $item->unit) {
             $factor = (float) ($item->units()->where('unit', $unit)->value('factor')
-                ?? throw new RuleViolation("{$item->name} has no unit '{$unit}'."));
+                ?? throw new RuleViolationException("{$item->name} has no unit '{$unit}'."));
         }
         $qty = round((float) $input['qty'], 3);
 
@@ -207,14 +207,14 @@ class DocumentService
         if ($source) {
             $sourceLine = $source->lines()->where('item_id', $item->id)
                 ->when($input['source_line_id'] ?? null, fn ($q, $id) => $q->whereKey($id))->first()
-                ?? throw new RuleViolation("{$item->name} is not on {$source->number}.");
+                ?? throw new RuleViolationException("{$item->name} is not on {$source->number}.");
             if ($unit !== $sourceLine->unit) {
-                throw new RuleViolation("Use the unit of {$source->number} ({$sourceLine->unit}) for {$item->name}.");
+                throw new RuleViolationException("Use the unit of {$source->number} ({$sourceLine->unit}) for {$item->name}.");
             }
             $claimed[$sourceLine->id] = ($claimed[$sourceLine->id] ?? 0) + $qty;
             $open = round($sourceLine->qty - $sourceLine->fulfilled_qty, 3);
             if ($claimed[$sourceLine->id] > $open + 0.0005) {
-                throw new RuleViolation("Only {$open} {$sourceLine->unit} of {$item->name} left on {$source->number}.");
+                throw new RuleViolationException("Only {$open} {$sourceLine->unit} of {$item->name} left on {$source->number}.");
             }
         }
 
@@ -226,7 +226,7 @@ class DocumentService
             )->id;
         }
         if ($batchId && ! Batch::whereKey($batchId)->where('item_id', $item->id)->exists()) {
-            throw new RuleViolation("That batch does not belong to {$item->name}.");
+            throw new RuleViolationException("That batch does not belong to {$item->name}.");
         }
 
         $price = $input['price'] ?? $sourceLine->price
@@ -238,7 +238,7 @@ class DocumentService
 
         if ($sourceLine && in_array($type, [DocType::CreditNote, DocType::DebitNote], true)
             && (round($price * (1 - $discount / 100), 2) > round($sourceLine->price * (1 - $sourceLine->discount_pct / 100), 2) || $rate !== (float) $sourceLine->tax_rate)) {
-            throw new RuleViolation("{$item->name} cannot be returned for more than it was charged on {$source->number}.");
+            throw new RuleViolationException("{$item->name} cannot be returned for more than it was charged on {$source->number}.");
         }
 
         return $this->tax->line($qty, (float) $price, $discount, $rate) + [
@@ -280,7 +280,7 @@ class DocumentService
             ? $source->lines->pluck('discount_pct', 'id') : collect();
         foreach ($lines as $line) {
             if ($line['discount_pct'] > max($limit, $agreed[$line['source_line_id']] ?? 0)) {
-                throw new RuleViolation("Discounts above {$limit}% need a sales order approved by a manager.");
+                throw new RuleViolationException("Discounts above {$limit}% need a sales order approved by a manager.");
             }
         }
     }
@@ -294,7 +294,7 @@ class DocumentService
         $limit = $company->setting('po_approval_above');
         // An order or receipt it is raised from has already passed this check.
         if ($total > max($limit, $source->total ?? 0) + 0.01) {
-            throw new RuleViolation("Purchases above {$limit} need a purchase order approved by a manager.");
+            throw new RuleViolationException("Purchases above {$limit} need a purchase order approved by a manager.");
         }
     }
 
@@ -360,7 +360,7 @@ class DocumentService
         }
         $due = $party->due();
         if ($due > $party->credit_limit && ! auth()->user()?->role->can('approve')) {
-            throw new RuleViolation("This would take {$party->name} over the credit limit of {$party->credit_limit}.");
+            throw new RuleViolationException("This would take {$party->name} over the credit limit of {$party->credit_limit}.");
         }
     }
 }
