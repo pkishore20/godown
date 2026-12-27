@@ -4,11 +4,13 @@ import { stockOrderListPath } from "@/features/stock/api";
 import StockOrderDetail from "@/features/stock/components/StockOrderDetail";
 import StockOrderForm from "@/features/stock/components/StockOrderForm";
 import { Badge } from "@/shared/components/Badge";
+import { InventoryAnalytics } from "@/features/items/components/InventoryAnalytics";
+import { useFormPage } from "@/shared/components/FormPage";
 import { List } from "@/shared/components/List";
 import { PageHead } from "@/shared/components/PageHead";
 import { Tag } from "@/shared/components/Tag";
 import { useSession } from "@/shared/hooks/useSession";
-import { day, label } from "@/shared/lib/format";
+import { label } from "@/shared/lib/format";
 import type { StockOrder, StockOrderType } from "@/features/stock/types";
 
 export default function StockOrders({
@@ -18,14 +20,15 @@ export default function StockOrders({
     types,
 }: {
     title: string;
-    note: string;
+    note?: string;
     list: StockOrderType[];
     types: StockOrderType[];
 }) {
     const { can } = useSession();
-    const [adding, setAdding] = useState(false);
+    const [adding, openForm, closeForm] = useFormPage<true>();
     const [viewing, setViewing] = useState<number | null>(null);
     const [filter, setFilter] = useState<StockOrderType>(list[0]);
+    if (adding) return <StockOrderForm types={types} onClose={closeForm} />;
     return (
         <>
             <PageHead title={title} note={note}>
@@ -38,8 +41,8 @@ export default function StockOrders({
                         ))}
                     </select>
                 )}
-                {can("stock.edit") && (
-                    <button className="primary" onClick={() => setAdding(true)}>
+                {can("stock.create") && (
+                    <button className="primary" onClick={() => openForm(true)}>
                         New entry
                     </button>
                 )}
@@ -47,22 +50,20 @@ export default function StockOrders({
             <List<StockOrder>
                 key={filter}
                 path={stockOrderListPath(filter)}
+                analytics={<InventoryAnalytics module="stock" />}
                 columns={[
                     {
-                        head: "Number",
+                        head: "Number", sort: "number",
                         cell: (r) => (
                             <button onClick={() => setViewing(r.id)}>
                                 <Tag>{r.number}</Tag>
                             </button>
                         ),
                     },
-                    { head: "Date", cell: (r) => day(r.created_at) },
-                    { head: "Warehouse", cell: (r) => r.warehouse.name + (r.to_warehouse ? ` → ${r.to_warehouse.name}` : "") },
-                    { head: "Lines", num: true, cell: (r) => r.lines_count },
-                    { head: "Status", cell: (r) => <Badge value={r.status} /> },
+                    { head: "Warehouse", sort: "warehouse", cell: (r) => r.warehouse.name + (r.to_warehouse ? ` → ${r.to_warehouse.name}` : "") },
+                    { head: "Status", sort: "status", cell: (r) => <Badge value={r.status} /> },
                 ]}
             />
-            {adding && <StockOrderForm types={types} onClose={() => setAdding(false)} />}
             {viewing && <StockOrderDetail id={viewing} onClose={() => setViewing(null)} />}
         </>
     );

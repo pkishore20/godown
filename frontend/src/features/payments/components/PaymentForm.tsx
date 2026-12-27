@@ -2,7 +2,7 @@
 import { useParties } from "@/features/parties/hooks/useParties";
 import { createPayment } from "@/features/payments/api";
 import { Form } from "@/shared/components/Form";
-import { Modal } from "@/shared/components/Modal";
+import { FormPage } from "@/shared/components/FormPage";
 import { money, today } from "@/shared/lib/format";
 
 export default function PaymentForm({
@@ -21,7 +21,7 @@ export default function PaymentForm({
     const kind = direction === "in" ? "customer" : "supplier";
     const { data } = useParties(kind, !partyId && !documentId);
     return (
-        <Modal title={direction === "in" ? "Payment received" : "Payment made"} onClose={onClose}>
+        <FormPage title={direction === "in" ? "Payment received" : "Payment made"} onClose={onClose}>
             {amount !== undefined && <p className="muted">{money(amount)} is due.</p>}
             <Form
                 fields={[
@@ -71,6 +71,6 @@ export default function PaymentForm({
                 }}
             />
             <p className="muted">{documentId ? "Applied to this bill." : "Applied to the oldest unpaid bills first."}</p>
-        </Modal>
+        </FormPage>
     );
 }

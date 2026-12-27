@@ -3,7 +3,8 @@ import type { Direction } from "@/shared/types";
 import type { NewPayment, Payment, Receipt } from "./types";
 
 export const COLLECTIONS = "collections";
-export const paymentListPath = (direction: Direction) => `payments?direction=${direction}`;
+export const paymentListPath = (direction: Direction, filters = "") => `payments?direction=${direction}${filters}`;
+export const paymentSummaryPath = (direction: Direction, filters = "") => `payments/summary?direction=${direction}${filters}`;
 
 export const createPayment = (body: NewPayment) => api<Payment>("payments", "POST", body);
 export const cancelPayment = (id: number) => api<Payment>(`payments/${id}/cancel`, "POST");

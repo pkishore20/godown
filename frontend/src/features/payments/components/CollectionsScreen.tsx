@@ -4,13 +4,15 @@ import { useState } from "react";
 import { useDocs } from "@/features/documents/hooks/useDocuments";
 import { COLLECTIONS, matchReceipt } from "@/features/payments/api";
 import { Badge } from "@/shared/components/Badge";
+import { Filter } from "@/shared/components/Filter";
 import { List } from "@/shared/components/List";
 import { Modal } from "@/shared/components/Modal";
 import { PageHead } from "@/shared/components/PageHead";
 import { Tag } from "@/shared/components/Tag";
 import { useAction } from "@/shared/hooks/useAction";
 import { useSession } from "@/shared/hooks/useSession";
-import { day, money } from "@/shared/lib/format";
+import { filterQuery } from "@/shared/lib/filters";
+import { day, label, money } from "@/shared/lib/format";
 import type { Receipt } from "@/features/payments/types";
 
 export default function CollectionsScreen() {
@@ -19,6 +21,8 @@ export default function CollectionsScreen() {
     const [doc, setDoc] = useState("");
     const { data: unpaid } = useDocs("invoice", !!matching);
     const { busy, run } = useAction();
+    const [filter, setFilter] = useState<Record<string, string>>({});
+    const query = filterQuery(filter);
     return (
         <>
             <PageHead
@@ -32,18 +36,28 @@ export default function CollectionsScreen() {
                 )}
             </PageHead>
             <List<Receipt>
-                path={COLLECTIONS}
+                path={`${COLLECTIONS}?${query}`}
+                tools={
+                    <Filter
+                        groups={[
+                            { key: "date", text: "Date", date: true },
+                            { key: "status", text: "Status", options: ["matched", "unmatched"].map((v) => ({ value: v, text: label(v) })) },
+                        ]}
+                        value={filter}
+                        onApply={setFilter}
+                    />
+                }
                 empty="No receipts yet. Import a bank statement or connect your gateway."
                 columns={[
-                    { head: "Reference", cell: (r) => <Tag>{r.reference}</Tag> },
-                    { head: "Date", cell: (r) => day(r.date) },
-                    { head: "Narration", cell: (r) => r.narration || "-" },
-                    { head: "Amount", num: true, cell: (r) => money(r.amount) },
-                    { head: "Status", cell: (r) => <Badge value={r.status} /> },
+                    { head: "Reference", sort: "reference", cell: (r) => <Tag>{r.reference}</Tag> },
+                    { head: "Date", sort: "date", cell: (r) => day(r.date) },
+                    { head: "Narration", sort: "narration", cell: (r) => r.narration || "-" },
+                    { head: "Amount", sort: "amount", num: true, cell: (r) => money(r.amount) },
+                    { head: "Status", sort: "status", cell: (r) => <Badge value={r.status} /> },
                     {
                         head: "Actions",
                         cell: (r) =>
-                            r.status === "unmatched" && (
+                            r.status === "unmatched" && can("accounts.edit") && (
                                 <button
                                     onClick={() => {
                                         setDoc("");

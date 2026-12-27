@@ -5,7 +5,7 @@ import { useDaySheet, useLeaks } from "@/features/advisor/hooks/useAdvisor";
 import { useBranches } from "@/features/stock/hooks/useStock";
 import { Form } from "@/shared/components/Form";
 import { PageHead } from "@/shared/components/PageHead";
-import { Stat } from "@/shared/components/Stat";
+import { AnalyticsPanel, Stat } from "@/shared/components/Stat";
 import { State } from "@/shared/components/State";
 import { Table } from "@/shared/components/Table";
 import { useSession } from "@/shared/hooks/useSession";
@@ -17,7 +17,7 @@ export default function CloseDayScreen() {
     const [branch, setBranch] = useState("");
     const [date, setDate] = useState(today());
     const id = branch || String(user.branch_id ?? branches?.[0]?.id ?? "");
-    const { data: d, error } = useDaySheet(id, date, can("accounts.edit"));
+    const { data: d, error } = useDaySheet(id, date, can("accounts.create"));
     const { data: leaks } = useLeaks();
     return (
         <>
@@ -39,12 +39,14 @@ export default function CloseDayScreen() {
             </PageHead>
             {d ? (
                 <>
-                    <div className="stats">
-                        <Stat title="Cash received" value={money(d.cash_in)} />
-                        <Stat title="Cash paid" value={money(d.cash_paid)} />
-                        <Stat title="Cash expenses" value={money(d.cash_expenses)} />
-                        <Stat title="Drawer should hold" value={money(d.expected_cash)} />
-                    </div>
+                    <AnalyticsPanel>
+                        <div className="stats">
+                            <Stat title="Cash received" value={money(d.cash_in)} />
+                            <Stat title="Cash paid" value={money(d.cash_paid)} />
+                            <Stat title="Cash expenses" value={money(d.cash_expenses)} />
+                            <Stat title="Drawer should hold" value={money(d.expected_cash)} />
+                        </div>
+                    </AnalyticsPanel>
                     <div className="card">
                         {d.closed ? (
                             <p>
@@ -72,7 +74,7 @@ export default function CloseDayScreen() {
                     </div>
                 </>
             ) : (
-                can("accounts.edit") && <State error={error} loading />
+                can("accounts.create") && <State error={error} loading />
             )}
             {leaks && (
                 <>

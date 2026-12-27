@@ -11,10 +11,10 @@ export default function ActivityScreen() {
             <List<ActivityRow>
                 path={ACTIVITY}
                 columns={[
-                    { head: "When", cell: (r) => new Date(r.created_at).toLocaleString("en-IN") },
-                    { head: "Who", cell: (r) => r.user?.name ?? "System" },
-                    { head: "Action", cell: (r) => r.action },
-                    { head: "Details", cell: (r) => r.summary },
+                    { head: "When", sort: "date", cell: (r) => new Date(r.created_at).toLocaleString("en-IN") },
+                    { head: "Who", sort: "user", cell: (r) => r.user?.name ?? "System" },
+                    { head: "Action", sort: "action", cell: (r) => r.action },
+                    { head: "Details", sort: "summary", cell: (r) => r.summary },
                 ]}
             />
         </>

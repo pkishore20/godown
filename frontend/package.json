@@ -2,19 +2,24 @@
   "name": "godown-web",
   "private": true,
   "scripts": {
+    "predev": "node scripts/copy-ocr.mjs",
     "dev": "next dev -p 3100",
+    "prebuild": "node scripts/copy-ocr.mjs",
     "build": "next build",
     "start": "next start -p 3100",
     "lint": "eslint .",
     "typecheck": "tsc --noEmit"
   },
   "dependencies": {
+    "@tesseract.js-data/eng": "^1.0.0",
     "jsbarcode": "^3.12.3",
     "next": "^15.5.31",
+    "pdfjs-dist": "^4.10.38",
     "qrcode": "^1.5.4",
     "react": "^19.3.1",
     "react-dom": "^19.3.1",
-    "swr": "^2.5.1"
+    "swr": "^2.5.1",
+    "tesseract.js": "^5.1.1"
   },
   "devDependencies": {
     "@axe-core/playwright": "^4.14.1",

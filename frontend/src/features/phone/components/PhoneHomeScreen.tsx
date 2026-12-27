@@ -7,10 +7,10 @@ import { useSession } from "@/shared/hooks/useSession";
 import { money } from "@/shared/lib/format";
 
 const TILES = [
-    ["/m/sale", "Quick sale", "Scan, take money", "sales.edit"],
+    ["/m/sale", "Quick sale", "Scan, take money", "sales.create"],
     ["/m/item", "Find item", "Stock and price", "items.view"],
     ["/m/count", "Cycle count", "Count a shelf", "stock.edit"],
-    ["/m/receive", "Receive goods", "Against a purchase order", "purchases.edit"],
+    ["/m/receive", "Receive goods", "Against a purchase order", "purchases.create"],
     ["/m/pick", "Pick list", "Pack open orders", "sales.view"],
     ["/m/approvals", "Approvals", "Yes or no", "approve"],
 ];

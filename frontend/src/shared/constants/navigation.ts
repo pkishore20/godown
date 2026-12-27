@@ -10,11 +10,7 @@ export const MODULES: Module[] = [
         icon: "M3 11 12 4l9 7M5 10v10h14V10",
         key: "h",
         links: [
-            { href: "/home", text: "Today" },
-            { href: "/home/branches", text: "All branches", perm: "reports.view" },
-            { href: "/home/setup", text: "Help & setup" },
-            { href: "/actions", text: "Action centre" },
-            { href: "/home/map", text: "Module map" },
+            { href: "/home", text: "Dashboard" },
         ],
     },
     {
@@ -25,9 +21,7 @@ export const MODULES: Module[] = [
         perm: "items.view",
         links: [
             { href: "/items", text: "All items" },
-            { href: "/items/new", text: "New item", perm: "items.edit" },
             { href: "/items/batches", text: "Batches & expiry" },
-            { href: "/items/price-lists", text: "Price lists" },
             { href: "/items/units-kits", text: "Units & kits" },
             { href: "/items/labels", text: "Labels" },
         ],
@@ -42,7 +36,7 @@ export const MODULES: Module[] = [
             { href: "/stock", text: "Warehouses" },
             { href: "/stock/transfers", text: "Transfers & adjustments" },
             { href: "/stock/counts", text: "Counts" },
-            { href: "/stock/opening", text: "Opening stock", perm: "stock.edit" },
+            { href: "/stock/opening", text: "Opening stock", perm: "stock.create" },
         ],
     },
     {
@@ -53,30 +47,32 @@ export const MODULES: Module[] = [
         perm: "sales.view",
         links: [
             { href: docPath("quotation"), text: "Quotations" },
-            { href: docPath("sales_order"), text: "Orders" },
-            { href: "/sales/pick-pack", text: "Pick & pack" },
-            { href: docPath("delivery_challan"), text: "Challans" },
             { href: docPath("invoice"), text: "Invoices" },
             { href: "/sales/payments", text: "Payments received" },
-            { href: docPath("credit_note"), text: "Returns" },
-            { href: "/sales/customers", text: "Customers" },
         ],
     },
     {
-        href: "/purchases/purchase_order",
+        href: "/purchases/bill",
         text: "Purchases",
         icon: "M3 4h2l2.5 11h10L20 7H6M9 20h.01M17 20h.01",
         key: "p",
         perm: "purchases.view",
         links: [
             { href: "/purchases/reorder", text: "Reorder list" },
-            { href: docPath("purchase_order"), text: "Orders" },
             { href: docPath("goods_receipt"), text: "Goods receipts" },
             { href: docPath("bill"), text: "Bills" },
-            { href: "/purchases/matching", text: "Bill matching", perm: "costs.view" },
             { href: "/purchases/payments", text: "Payments made", perm: "costs.view" },
             { href: docPath("debit_note"), text: "Debit notes" },
-            { href: "/purchases/suppliers", text: "Suppliers" },
+        ],
+    },
+    {
+        href: "/directory/customers",
+        text: "Contact details",
+        icon: "M9 11a3.5 3.5 0 1 0 0-7 3.5 3.5 0 0 0 0 7zM3 20c0-3.3 2.7-6 6-6s6 2.700 6 6M16 4.500a3.500 3.500 0 0 1 0 6.500M17 14c2.500.500 4 2.800 4 6",
+        key: "d",
+        links: [
+            { href: "/directory/customers", text: "Customers", perm: "sales.view" },
+            { href: "/directory/vendors", text: "Vendors", perm: "purchases.view" },
         ],
     },
     {
@@ -86,12 +82,12 @@ export const MODULES: Module[] = [
         key: "a",
         perm: "accounts.view",
         links: [
-            { href: "/accounts", text: "Overview" },
+            { href: "/accounts", text: "Overview", perm: "accounts.analytics" },
             { href: "/accounts/expenses", text: "Expenses" },
-            { href: "/accounts/gst", text: "GST returns" },
-            { href: "/accounts/valuation", text: "Valuation" },
+            { href: "/accounts/gst", text: "GST returns", perm: "costs.view" },
+            { href: "/accounts/valuation", text: "Valuation", perm: "costs.view" },
             { href: "/accounts/collections", text: "Collections" },
-            { href: "/accounts/tally", text: "Tally export" },
+            { href: "/accounts/tally", text: "Tally export", perm: "costs.view" },
         ],
     },
     {
@@ -106,7 +102,21 @@ export const MODULES: Module[] = [
             { href: "/advisor/missions", text: "Team missions" },
         ],
     },
-    { href: "/reports", text: "Reports", icon: "M5 21V10m7 11V3m7 18v-7", key: "r", links: [{ href: "/reports", text: "All reports" }] },
+    { href: "/reports", text: "Reports", icon: "M5 21V10m7 11V3m7 18v-7", key: "r", perm: "reports.*", links: [
+            { href: "/reports", text: "All reports" },
+            { href: "/reports/saved", text: "Saved reports" },
+            { href: "/reports/generate", text: "Generate report", perm: "reports.create" },
+        ] },
+    {
+        href: "/access",
+        text: "Access",
+        icon: "M6 11h12v10H6zM9 11V7a3 3 0 0 1 6 0v4",
+        key: "c",
+        perm: "users.manage",
+        links: [
+            { href: "/access", text: "Roles & access" },
+        ],
+    },
     {
         href: "/settings",
         text: "Settings",

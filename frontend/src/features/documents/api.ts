@@ -4,7 +4,8 @@ import type { Doc, NewDoc, PaymentLink } from "./types";
 
 type Id = number | string;
 
-export const docListPath = (type: DocType, status = "") => `documents?type=${type}&status=${status}`;
+export const docListPath = (type: DocType, filters = "") => `documents?type=${type}${filters}`;
+export const docSummaryPath = (type: DocType, filters = "") => `documents/summary?type=${type}${filters}`;
 
 export const createDoc = (body: NewDoc) => api<Doc>("documents", "POST", body);
 export const approveDoc = (id: Id) => api<Doc>(`documents/${id}/approve`, "POST");

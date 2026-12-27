@@ -3,7 +3,7 @@ import { useState, type FormEvent } from "react";
 import { useBatches, useItems } from "@/features/items/hooks/useItems";
 import { createStockOrder } from "@/features/stock/api";
 import { useWarehouses } from "@/features/stock/hooks/useStock";
-import { Modal } from "@/shared/components/Modal";
+import { FormPage } from "@/shared/components/FormPage";
 import { useAction } from "@/shared/hooks/useAction";
 import { useSession } from "@/shared/hooks/useSession";
 import { label } from "@/shared/lib/format";
@@ -44,7 +44,7 @@ export default function StockOrderForm({ types, onClose }: { types: StockOrderTy
         if (ok) onClose();
     };
     return (
-        <Modal title={`New ${type === "opening" ? "opening stock entry" : type}`} onClose={onClose}>
+        <FormPage title={`New ${type === "opening" ? "opening stock entry" : type}`} onClose={onClose}>
             <form onSubmit={save} className="form">
                 {types.length > 1 && (
                     <label className="field">
@@ -198,6 +198,6 @@ export default function StockOrderForm({ types, onClose }: { types: StockOrderTy
                     </button>
                 </div>
             </form>
-        </Modal>
+        </FormPage>
     );
 }

@@ -8,3 +8,4 @@ vendor/
 deploy/certs/
 deploy/backups/
 *.tsbuildinfo
+public/ocr/

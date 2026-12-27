@@ -1,5 +1,5 @@
-import PartyList from "@/features/parties/components/PartyList";
+import { redirect } from "next/navigation";
 
 export default function Page() {
-    return <PartyList type="supplier" />;
+    redirect("/directory/vendors");
 }

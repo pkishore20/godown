@@ -45,7 +45,7 @@ export default function MissionsScreen() {
         return (
             <>
                 <PageHead title="Team missions" />
-                <Table rows={data} columns={columns} empty="No missions yet." />
+                <Table name="My missions" rows={data} columns={columns} empty="No missions yet." />
             </>
         );
     return (

@@ -9,7 +9,7 @@ export default function UnitsKitsScreen() {
     const { data } = useItems();
     return (
         <>
-            <PageHead title="Units & kits" note="Open an item to add a pack size or to define what a kit contains." />
+            <PageHead title="Units & kits" />
             <Table
                 rows={data?.data}
                 href={(r) => `/items/${r.id}/edit`}

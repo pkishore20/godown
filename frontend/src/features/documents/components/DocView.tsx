@@ -3,6 +3,8 @@ import Link from "next/link";
 import { useState } from "react";
 import { answerQuotation, approveDoc, cancelDoc, createPaymentLink, rejectDoc } from "@/features/documents/api";
 import { useDoc } from "@/features/documents/hooks/useDocuments";
+import { ActivityModal } from "@/features/parties/components/ActivityModal";
+import { useFormPage } from "@/shared/components/FormPage";
 import PaymentForm from "@/features/payments/components/PaymentForm";
 import { Badge } from "@/shared/components/Badge";
 import { Form } from "@/shared/components/Form";
@@ -25,7 +27,8 @@ export default function DocView({ id }: { id: string }) {
     const { data: doc, error } = useDoc(id);
     const { can } = useSession();
     const { busy, run } = useAction();
-    const [modal, setModal] = useState<"pay" | "cancel" | "link" | null>(null);
+    const [modal, setModal] = useState<"cancel" | "link" | "log" | null>(null);
+    const [paying, openPay, closePay] = useFormPage<true>();
     const [link, setLink] = useState<PaymentLink | null>(null);
     if (!doc) return <State error={error} loading />;
 
@@ -37,6 +40,16 @@ export default function DocView({ id }: { id: string }) {
     const payable = showMoney && (type === "invoice" || type === "bill");
     const url = link ? `${window.location.origin}${link.path}` : "";
 
+    if (paying)
+        return (
+            <PaymentForm
+                direction={type === "invoice" ? "in" : "out"}
+                partyId={doc.party_id ?? undefined}
+                documentId={doc.id}
+                amount={doc.balance}
+                onClose={closePay}
+            />
+        );
     return (
         <>
             <PageHead
@@ -64,19 +77,19 @@ export default function DocView({ id }: { id: string }) {
                     </>
                 )}
                 {open &&
-                    can(`${meta.module}.edit`) &&
+                    can(`${meta.module}.create`) &&
                     remaining &&
                     meta.next.map((n) => (
                         <Link key={n} className="button" href={`${docPath(n, "new")}?source=${id}`}>
                             Make {DOCS[n].one.toLowerCase()}
                         </Link>
                     ))}
-                {payable && open && doc.balance > 0 && (
-                    <button className="primary" onClick={() => setModal("pay")}>
+                {payable && open && doc.balance > 0 && (can(`${meta.module}.create`) || can("accounts.create")) && (
+                    <button className="primary" onClick={() => openPay(true)}>
                         {type === "invoice" ? "Receive payment" : "Pay bill"}
                     </button>
                 )}
-                {type === "invoice" && open && doc.balance > 0 && can("sales.edit") && (
+                {type === "invoice" && open && doc.balance > 0 && can("sales.create") && (
                     <button
                         onClick={async () => {
                             const r = await run(() => createPaymentLink(id));
@@ -89,6 +102,7 @@ export default function DocView({ id }: { id: string }) {
                         Collect by link / QR
                     </button>
                 )}
+                {can(`${meta.module}.activity`) && <button onClick={() => setModal("log")}>Activity log</button>}
                 <a className="button" href={`/print/${id}`} target="_blank">
                     Print
                 </a>
@@ -97,7 +111,7 @@ export default function DocView({ id }: { id: string }) {
                         80 mm bill
                     </a>
                 )}
-                {open && can(`${meta.module}.edit`) && (
+                {open && can(`${meta.module}.delete`) && (
                     <button className="danger" onClick={() => setModal("cancel")}>
                         Cancel
                     </button>
@@ -127,17 +141,18 @@ export default function DocView({ id }: { id: string }) {
                         head: "Item",
                         cell: (l: DocLine) => (
                             <>
-                                <Link href={`/items/${l.item_id}`}>{l.description}</Link> <Tag>{l.item.sku}</Tag>
+                                {l.item ? <Link href={`/items/${l.item_id}`}>{l.description}</Link> : l.description}{" "}
+                                {l.item && <Tag>{l.item.sku}</Tag>}
                                 {l.batch && <small> · batch {l.batch.batch_no}</small>}
                             </>
                         ),
                     },
-                    { head: "Qty", num: true, cell: (l: DocLine) => `${qty(l.qty)} ${l.unit}` },
+                    { head: "Qty", num: true, cell: (l: DocLine) => (l.item ? `${qty(l.qty)} ${l.unit}` : qty(l.qty)) },
                     ...(meta.next.length ? [{ head: "Carried forward", num: true, cell: (l: DocLine) => qty(l.fulfilled_qty) }] : []),
                     ...(showMoney
                         ? [
                               { head: "Price", num: true, cell: (l: DocLine) => money(l.price) },
-                              { head: "Disc %", num: true, cell: (l: DocLine) => qty(l.discount_pct) },
+                              { head: "Discount (₹)", num: true, cell: (l: DocLine) => money(l.qty * l.price - l.taxable) },
                           ]
                         : []),
                     { head: "GST %", num: true, cell: (l: DocLine) => qty(l.tax_rate) },
@@ -203,6 +218,12 @@ export default function DocView({ id }: { id: string }) {
                                 </div>
                             </>
                         )}
+                        {doc.shipping > 0 && (
+                            <div>
+                                <span>Shipping charges</span>
+                                <span className="mono">{money(doc.shipping)}</span>
+                            </div>
+                        )}
                         {doc.round_off !== 0 && (
                             <div>
                                 <span>Round off</span>
@@ -217,15 +238,7 @@ export default function DocView({ id }: { id: string }) {
                 )}
             </div>
 
-            {modal === "pay" && (
-                <PaymentForm
-                    direction={type === "invoice" ? "in" : "out"}
-                    partyId={doc.party_id ?? undefined}
-                    documentId={doc.id}
-                    amount={doc.balance}
-                    onClose={() => setModal(null)}
-                />
-            )}
+            {modal === "log" && <ActivityModal path={`documents/${doc.id}/activity`} name={doc.number} onClose={() => setModal(null)} />}
             {modal === "cancel" && (
                 <Modal title={`Cancel ${doc.number}`} onClose={() => setModal(null)}>
                     <p>Stock moved by this paper will be put back. The number stays in your books as cancelled.</p>

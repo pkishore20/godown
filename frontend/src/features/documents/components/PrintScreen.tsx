@@ -9,6 +9,7 @@ import { day, money, qty } from "@/shared/lib/format";
 import { rupeesInWords } from "@/shared/lib/words";
 import type { DocDetail } from "@/features/documents/types";
 import type { DocType } from "@/shared/types";
+import { fullAddress } from "@/shared/lib/address";
 
 function Print() {
     const { id } = useParams<{ id: string }>();
@@ -50,7 +51,7 @@ function Print() {
                                     <td>
                                         {l.description}
                                         <br />
-                                        {qty(l.qty)} {l.unit} × {money(l.price)}
+                                        {qty(l.qty)} {l.item && l.unit} × {money(l.price)}
                                     </td>
                                     <td className="num">{money(l.total)}</td>
                                 </tr>
@@ -88,10 +89,17 @@ function Print() {
                             <br />
                             <strong>{d.party?.name ?? "Walk-in customer"}</strong>
                             <br />
-                            {d.party?.address}
+                            {d.party && fullAddress(d.party.address, d.party.city, d.party.state_code, d.party.pin_code)}
                             <br />
                             {d.party?.gstin && `GSTIN ${d.party.gstin}`}
                         </div>
+                        {meta.party === "customer" && d.party?.shipping_address && (
+                            <div>
+                                <small>Ship to</small>
+                                <br />
+                                {fullAddress(d.party.shipping_address, d.party.shipping_city, d.party.shipping_state_code, d.party.shipping_pin_code)}
+                            </div>
+                        )}
                         <div style={{ textAlign: "right" }}>
                             Place of supply: {d.place_of_supply}
                             <br />
@@ -110,7 +118,7 @@ function Print() {
                                 {priced && (
                                     <>
                                         <th className="num">Rate</th>
-                                        <th className="num">Disc %</th>
+                                        <th className="num">Discount (₹)</th>
                                         <th className="num">Taxable</th>
                                         <th className="num">GST %</th>
                                         <th className="num">Amount</th>
@@ -126,14 +134,14 @@ function Print() {
                                         {l.description}
                                         {l.batch && ` (batch ${l.batch.batch_no})`}
                                     </td>
-                                    <td>{l.item.hsn}</td>
+                                    <td>{l.item?.hsn}</td>
                                     <td className="num">
-                                        {qty(l.qty)} {l.unit}
+                                        {qty(l.qty)} {l.item && l.unit}
                                     </td>
                                     {priced && (
                                         <>
                                             <td className="num">{money(l.price)}</td>
-                                            <td className="num">{qty(l.discount_pct)}</td>
+                                            <td className="num">{money(l.qty * l.price - l.taxable)}</td>
                                             <td className="num">{money(l.taxable)}</td>
                                             <td className="num">{qty(l.tax_rate)}</td>
                                             <td className="num">{money(l.total)}</td>
@@ -167,6 +175,12 @@ function Print() {
                                                 <td className="num">{money(d.sgst)}</td>
                                             </tr>
                                         </>
+                                    )}
+                                    {d.shipping > 0 && (
+                                        <tr>
+                                            <td>Shipping charges</td>
+                                            <td className="num">{money(d.shipping)}</td>
+                                        </tr>
                                     )}
                                     {d.round_off !== 0 && (
                                         <tr>

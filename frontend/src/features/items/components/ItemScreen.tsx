@@ -7,7 +7,7 @@ import { useItem } from "@/features/items/hooks/useItems";
 import { BinGauge } from "@/shared/components/BinGauge";
 import { List } from "@/shared/components/List";
 import { PageHead } from "@/shared/components/PageHead";
-import { Stat } from "@/shared/components/Stat";
+import { AnalyticsPanel, Stat } from "@/shared/components/Stat";
 import { State } from "@/shared/components/State";
 import { Table } from "@/shared/components/Table";
 import { Tag } from "@/shared/components/Tag";
@@ -40,20 +40,22 @@ export default function ItemScreen() {
                     Print labels
                 </Link>
             </PageHead>
-            <div className="stats">
-                <Stat
-                    title="On hand"
-                    value={
-                        <>
-                            {qty(i.on_hand)} {i.unit}
-                            <BinGauge onHand={i.on_hand} level={i.reorder_level} />
-                        </>
-                    }
-                />
-                <Stat title="Sale price" value={money(i.sale_price)} />
-                {can("costs.view") && <Stat title="Average cost" value={money(i.avg_cost)} />}
-                <Stat title="Reorder level" value={qty(i.reorder_level)} />
-            </div>
+            <AnalyticsPanel>
+                <div className="stats">
+                    <Stat
+                        title="On hand"
+                        value={
+                            <>
+                                {qty(i.on_hand)} {i.unit}
+                                <BinGauge onHand={i.on_hand} level={i.reorder_level} />
+                            </>
+                        }
+                    />
+                    <Stat title="Sale price" value={money(i.sale_price)} />
+                    {can("costs.view") && <Stat title="Average cost" value={money(i.avg_cost)} />}
+                    <Stat title="Reorder level" value={qty(i.reorder_level)} />
+                </div>
+            </AnalyticsPanel>
             <div className="tabs" role="tablist">
                 {(["stock", "ledger"] as const).map((t) => (
                     <button
@@ -96,12 +98,12 @@ export default function ItemScreen() {
                     path={itemLedgerPath(id)}
                     empty="No movements yet."
                     columns={[
-                        { head: "When", cell: (m) => day(m.created_at) },
-                        { head: "Why", cell: (m) => label(m.reason) },
-                        { head: "Warehouse", cell: (m) => m.warehouse.name },
+                        { head: "When", sort: "date", cell: (m) => day(m.created_at) },
+                        { head: "Why", sort: "reason", cell: (m) => label(m.reason) },
+                        { head: "Warehouse", sort: "warehouse", cell: (m) => m.warehouse.name },
                         { head: "By", cell: (m) => m.user?.name ?? "System" },
                         {
-                            head: "Change",
+                            head: "Change", sort: "qty",
                             num: true,
                             cell: (m) => (
                                 <span className={m.qty < 0 ? "bad" : "good"}>

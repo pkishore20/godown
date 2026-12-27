@@ -44,3 +44,19 @@ export async function api<T = any>(path: string, method = "GET", body?: unknown)
     }
     return data as T;
 }
+
+/** Posts data and saves the file the server sends back. */
+export async function download(path: string, body: unknown, filename: string) {
+    if (!cookie("XSRF-TOKEN")) await fetch("/sanctum/csrf-cookie");
+    const res = await fetch(`/api/v1/${path}`, {
+        method: "POST",
+        headers: { Accept: "application/json", "Content-Type": "application/json", "X-XSRF-TOKEN": cookie("XSRF-TOKEN") },
+        body: JSON.stringify(body),
+    }).catch(() => null);
+    if (!res?.ok) throw new ApiError("The file could not be made.", res?.status ?? 0);
+    const link = document.createElement("a");
+    link.href = URL.createObjectURL(await res.blob());
+    link.download = filename;
+    link.click();
+    URL.revokeObjectURL(link.href);
+}

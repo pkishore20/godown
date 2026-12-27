@@ -1,7 +1,7 @@
 "use client";
 import { useValuation } from "@/features/accounts/hooks/useAccounts";
 import { PageHead } from "@/shared/components/PageHead";
-import { Stat } from "@/shared/components/Stat";
+import { AnalyticsPanel, Stat } from "@/shared/components/Stat";
 import { State } from "@/shared/components/State";
 import { Table } from "@/shared/components/Table";
 import { Tag } from "@/shared/components/Tag";
@@ -13,11 +13,13 @@ export default function ValuationScreen() {
     return (
         <>
             <PageHead title="Valuation" note="Weighted average cost." />
-            <div className="stats">
-                <Stat title="Stock at cost" value={money(d.total_value)} />
-                <Stat title="Stock at sale price" value={money(d.total_retail)} />
-            </div>
-            <Table
+            <AnalyticsPanel>
+                <div className="stats">
+                    <Stat title="Stock at cost" value={money(d.total_value)} />
+                    <Stat title="Stock at sale price" value={money(d.total_retail)} />
+                </div>
+            </AnalyticsPanel>
+            <Table name="Stock valuation"
                 rows={d.rows.map((r) => ({ ...r, id: r.item_id }))}
                 href={(r) => `/items/${r.id}`}
                 columns={[

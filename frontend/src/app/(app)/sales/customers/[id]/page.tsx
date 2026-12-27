@@ -1,3 +1,5 @@
-import PartyScreen from "@/features/parties/components/PartyScreen";
+import { redirect } from "next/navigation";
 
-export default PartyScreen;
+export default async function Page({ params }: { params: Promise<{ id: string }> }) {
+    redirect(`/directory/customers/${(await params).id}`);
+}

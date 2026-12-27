@@ -9,7 +9,7 @@ export default function AllBranchesScreen() {
     return (
         <>
             <PageHead title="All branches" note="This month, side by side." />
-            <Table
+            <Table name="All branches"
                 rows={data}
                 columns={[
                     { head: "Branch", cell: (r) => r.name },

@@ -1,9 +1,11 @@
 "use client";
 import Link from "next/link";
 import { useState } from "react";
+import { InventoryAnalytics } from "@/features/items/components/InventoryAnalytics";
 import { itemListPath } from "@/features/items/api";
 import { useCategories } from "@/features/items/hooks/useItems";
 import { BinGauge } from "@/shared/components/BinGauge";
+import { Filter } from "@/shared/components/Filter";
 import { List } from "@/shared/components/List";
 import { PageHead } from "@/shared/components/PageHead";
 import { Tag } from "@/shared/components/Tag";
@@ -19,16 +21,7 @@ export default function ItemListScreen() {
     return (
         <>
             <PageHead title="All items">
-                <select aria-label="Category" value={category} onChange={(e) => setCategory(e.target.value)}>
-                    <option value="">All categories</option>
-                    {categories?.map((c) => (
-                        <option key={c}>{c}</option>
-                    ))}
-                </select>
-                <button aria-pressed={low} className={low ? "primary" : undefined} onClick={() => setLow(!low)}>
-                    Low stock only
-                </button>
-                {can("items.edit") && (
+                {can("items.create") && (
                     <Link className="button primary" href="/items/new">
                         New item
                     </Link>
@@ -36,7 +29,20 @@ export default function ItemListScreen() {
             </PageHead>
             <List<Item>
                 path={itemListPath(category, low)}
-                search="Search name, code or barcode"
+                analytics={<InventoryAnalytics module="items" />}
+                tools={
+                    <Filter
+                        groups={[
+                            { key: "category", text: "Category", options: (categories ?? []).map((c) => ({ value: c, text: c })) },
+                            { key: "stock", text: "Stock level", options: [{ value: "low", text: "Low stock only" }] },
+                        ]}
+                        value={{ category, stock: low ? "low" : "" }}
+                        onApply={(v) => {
+                            setCategory(v.category ?? "");
+                            setLow(v.stock === "low");
+                        }}
+                    />
+                }
                 href={(r) => `/items/${r.id}`}
                 empty={
                     <>
@@ -45,11 +51,11 @@ export default function ItemListScreen() {
                     </>
                 }
                 columns={[
-                    { head: "Code", cell: (r) => <Tag>{r.sku}</Tag> },
-                    { head: "Name", cell: (r) => r.name },
-                    { head: "Category", cell: (r) => r.category || "-" },
+                    { head: "Code", sort: "sku", cell: (r) => <Tag>{r.sku}</Tag> },
+                    { head: "Name", sort: "name", cell: (r) => r.name },
+                    { head: "Category", sort: "category", cell: (r) => r.category || "-" },
                     {
-                        head: "On hand",
+                        head: "On hand", sort: "on_hand",
                         num: true,
                         cell: (r) =>
                             r.is_kit ? (
@@ -61,7 +67,8 @@ export default function ItemListScreen() {
                                 </span>
                             ),
                     },
-                    { head: "Sale price", num: true, cell: (r) => money(r.sale_price) },
+                    { head: "Sale price", sort: "sale_price", num: true, cell: (r) => money(r.sale_price) },
+                    { head: "Tax", num: true, cell: (r) => `${r.tax_rate}%` },
                 ]}
             />
         </>

@@ -21,7 +21,7 @@ export default function PickList({ id }: { id: number }) {
             {lines.map((l) => (
                 <label key={l.id} className="field check">
                     <span>
-                        {qty(l.qty - l.fulfilled_qty)} {l.unit} · {l.description} <Tag>{l.item.sku}</Tag>
+                        {qty(l.qty - l.fulfilled_qty)} {l.item && l.unit} · {l.description} {l.item && <Tag>{l.item.sku}</Tag>}
                     </span>
                     <input
                         type="checkbox"

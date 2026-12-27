@@ -23,7 +23,7 @@ export default function MatchingScreen() {
             </select>
             {id && (
                 <>
-                    <Table
+                    <Table name="Bill matching"
                         rows={rows}
                         columns={[
                             { head: "Item", cell: (r) => r.item },

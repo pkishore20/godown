@@ -19,13 +19,13 @@ export default function ReorderScreen() {
     return (
         <>
             <PageHead title="Reorder list" note="Items at or below their reorder level, after counting what is already on order.">
-                {chosen.length > 0 && can("purchases.edit") && (
+                {chosen.length > 0 && can("purchases.create") && (
                     <Link className="button primary" href={`/purchases/purchase_order/new?items=${query}`}>
                         Make purchase order ({chosen.length})
                     </Link>
                 )}
             </PageHead>
-            <Table
+            <Table name="Reorder list"
                 rows={data?.map((r) => ({ ...r, id: r.item_id }))}
                 empty="Stock is above reorder levels. Nothing to buy today."
                 columns={[

@@ -9,8 +9,8 @@ export const useDocs = (type: DocType, wanted = true) => useAll<Doc>(wanted ? do
 
 /** Orders with something still to send or receive. */
 export function useOpenOrders(type: "sales_order" | "purchase_order") {
-    const { data: confirmed, error } = useAll<Doc>(docListPath(type, "confirmed"));
-    const { data: partial } = useAll<Doc>(docListPath(type, "partial"));
+    const { data: confirmed, error } = useAll<Doc>(docListPath(type, "&status=confirmed"));
+    const { data: partial } = useAll<Doc>(docListPath(type, "&status=partial"));
     return { orders: confirmed && partial ? [...confirmed.data, ...partial.data] : undefined, error };
 }
 

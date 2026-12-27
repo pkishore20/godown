@@ -1,12 +1,13 @@
 "use client";
 import { useState } from "react";
 import { WAREHOUSES, stockListPath } from "@/features/stock/api";
+import { InventoryAnalytics } from "@/features/items/components/InventoryAnalytics";
 import { useBranches, useWarehouses } from "@/features/stock/hooks/useStock";
 import { Crud } from "@/shared/components/Crud";
+import { Filter } from "@/shared/components/Filter";
 import { List } from "@/shared/components/List";
-import { Tag } from "@/shared/components/Tag";
 import { useSession } from "@/shared/hooks/useSession";
-import { day, money, qty } from "@/shared/lib/format";
+import { money, qty } from "@/shared/lib/format";
 import type { StockBalance } from "@/features/stock/types";
 
 export default function WarehousesScreen() {
@@ -14,10 +15,35 @@ export default function WarehousesScreen() {
     const { data: branches } = useBranches();
     const { data: warehouses } = useWarehouses();
     const [at, setAt] = useState("");
+    const figures = <InventoryAnalytics module="stock" />;
+    const onHand = (
+        <div className="second-table">
+                <List<StockBalance>
+                    key={at}
+                    tools={
+                        <Filter
+                            groups={[{ key: "warehouse_id", text: "Warehouse", options: (warehouses ?? []).map((w) => ({ value: String(w.id), text: w.name })) }]}
+                            value={{ warehouse_id: at }}
+                            onApply={(v) => setAt(v.warehouse_id ?? "")}
+                        />
+                    }
+                    path={stockListPath(at)}
+                    href={(r) => `/items/${r.item_id}`}
+                    empty="No stock yet."
+                    columns={[
+                        { head: "Item", sort: "item", cell: (r) => r.item.name },
+                        { head: "Warehouse", sort: "warehouse", cell: (r) => r.warehouse.name },
+                        { head: "Qty", sort: "qty", num: true, cell: (r) => `${qty(r.qty)} ${r.item.unit}` },
+                    ]}
+                />
+        </div>
+    );
     return (
         <>
             {can("settings.manage") ? (
                 <Crud
+                    asPage
+                    above={figures}
                     title="Warehouses"
                     path={WAREHOUSES}
                     addLabel="Add warehouse"
@@ -36,39 +62,19 @@ export default function WarehousesScreen() {
                     ]}
                     columns={[
                         { head: "Name", cell: (r) => r.name },
-                        { head: "Code", cell: (r) => <Tag>{r.code}</Tag> },
-                        { head: "Branch", cell: (r) => r.branch?.name },
                         { head: "Items in stock", num: true, cell: (r) => r.sku_count },
                         { head: "Value", num: true, cell: (r) => money(r.value) },
                     ]}
-                />
+                >
+                    {onHand}
+                </Crud>
             ) : (
-                <h1>Warehouses</h1>
+                <>
+                    <h1 className="sr-only">Warehouses</h1>
+                    {figures}
+                    {onHand}
+                </>
             )}
-            <h2>Stock on hand</h2>
-            <select className="search" aria-label="Warehouse" value={at} onChange={(e) => setAt(e.target.value)}>
-                <option value="">All warehouses</option>
-                {warehouses?.map((w) => (
-                    <option key={w.id} value={w.id}>
-                        {w.name}
-                    </option>
-                ))}
-            </select>
-            <List<StockBalance>
-                key={at}
-                path={stockListPath(at)}
-                href={(r) => `/items/${r.item_id}`}
-                empty="No stock yet."
-                columns={[
-                    { head: "Item", cell: (r) => r.item.name },
-                    { head: "Warehouse", cell: (r) => r.warehouse.name },
-                    { head: "Batch", cell: (r) => (r.batch ? `${r.batch.batch_no} · ${day(r.batch.expiry_date)}` : "-") },
-                    { head: "Qty", num: true, cell: (r) => `${qty(r.qty)} ${r.item.unit}` },
-                    ...(can("costs.view")
-                        ? [{ head: "Value", num: true, cell: (r: StockBalance) => money(r.qty * (r.item.avg_cost ?? 0)) }]
-                        : []),
-                ]}
-            />
         </>
     );
 }

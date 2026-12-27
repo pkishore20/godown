@@ -16,7 +16,7 @@ export default function CommandBar({ onClose, can }: { onClose: () => void; can:
     const term = q.toLowerCase();
     const pages = [
         ...Object.values(NEW_KEYS).map(([href, text]) => ({ href, text, hint: "Create" })),
-        ...MODULES.flatMap((m) => m.links.filter((l) => !l.perm || can(l.perm)).map((l) => ({ href: l.href, text: l.text, hint: m.text }))),
+        ...MODULES.filter((m) => !m.perm || can(m.perm)).flatMap((m) => m.links.filter((l) => !l.perm || can(l.perm)).map((l) => ({ href: l.href, text: l.text, hint: m.text }))),
     ]
         .filter((p) => !term || `${p.hint} ${p.text}`.toLowerCase().includes(term))
         .slice(0, term ? 6 : 10);
@@ -25,7 +25,7 @@ export default function CommandBar({ onClose, can }: { onClose: () => void; can:
             ? [
                   ...data.items.map((i) => ({ href: `/items/${i.id}`, text: i.name, hint: i.sku })),
                   ...data.parties.map((p) => ({
-                      href: `/${p.type === "customer" ? "sales/customers" : "purchases/suppliers"}/${p.id}`,
+                      href: `/${p.type === "customer" ? "directory/customers" : "directory/vendors"}/${p.id}`,
                       text: p.name,
                       hint: p.type,
                   })),
@@ -46,7 +46,7 @@ export default function CommandBar({ onClose, can }: { onClose: () => void; can:
             <div className="modal command" role="dialog" aria-label="Command bar">
                 <input
                     autoFocus
-                    placeholder="Search items, bills, people or jump to a page"
+                    placeholder="Search"
                     value={q}
                     onChange={(e) => {
                         setQ(e.target.value);

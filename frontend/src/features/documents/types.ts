@@ -6,14 +6,14 @@ export type DocLink = { id: number; type: DocType; number: string; status: strin
 
 export type DocLine = {
     id: number;
-    item_id: number;
+    item_id: number | null;
     batch_id: number | null;
     description: string;
     qty: number;
     unit: string;
     fulfilled_qty: number;
     tax_rate: number;
-    item: Item;
+    item: Item | null;
     batch: Batch | null;
     price: number;
     discount_pct: number;
@@ -40,6 +40,7 @@ export type Doc = {
     cgst: number;
     sgst: number;
     igst: number;
+    shipping: number;
     round_off: number;
     total: number;
     balance: number;
@@ -61,10 +62,15 @@ export type NewDoc = {
     date?: string;
     party_ref?: string;
     notes?: string;
+    due_date?: string;
     payment_method?: string;
     place_of_supply?: string;
+    shipping?: number;
+    round_off?: number;
     lines: {
-        item_id: number;
+        item_id?: number;
+        description?: string;
+        discount?: number;
         qty: number;
         source_line_id?: number;
         unit?: string;

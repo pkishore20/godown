@@ -1,64 +1,54 @@
 "use client";
 import Link from "next/link";
-import { usePriceLists } from "@/features/items/hooks/useItems";
-import { PARTIES } from "@/features/parties/api";
-import { Crud } from "@/shared/components/Crud";
+import { partyListPath } from "@/features/parties/api";
+import { PARTY } from "@/features/parties/constants";
+import { Icon } from "@/shared/components/Icon";
+import { List } from "@/shared/components/List";
+import { PageHead } from "@/shared/components/PageHead";
 import { Tag } from "@/shared/components/Tag";
-import { STATES } from "@/shared/constants/states";
 import { useSession } from "@/shared/hooks/useSession";
-import { money } from "@/shared/lib/format";
 import type { Party } from "@/features/parties/types";
-import type { Field } from "@/shared/components/Form";
 
 export default function PartyList({ type }: { type: "customer" | "supplier" }) {
-    const base = type === "customer" ? "/sales/customers" : "/purchases/suppliers";
-    const { data: lists } = usePriceLists();
+    const meta = PARTY[type];
     const { can } = useSession();
-    const showDues = type === "customer" || can("costs.view");
-    const fields: Field[] = [
-        { name: "name", label: "Name", required: true },
-        { name: "phone", label: "Phone" },
-        { name: "email", label: "Email", type: "email" },
-        { name: "gstin", label: "GSTIN", hint: "15 characters, capitals" },
-        { name: "state_code", label: "State", type: "select", options: STATES },
-        { name: "payment_terms_days", label: "Credit days", type: "number" },
-        { name: "credit_limit", label: "Credit limit (0 = none)", type: "number" },
-        { name: "opening_balance", label: "Opening balance", type: "number" },
-        ...(type === "customer"
-            ? [
-                  {
-                      name: "price_list_id",
-                      label: "Price list",
-                      type: "select" as const,
-                      options: (lists ?? []).map((l) => [l.id, l.name] as [number, string]),
-                  },
-              ]
-            : []),
-        { name: "address", label: "Address", type: "textarea" },
-    ];
+    const canEdit = can(`${meta.module}.edit`);
+    const canCreate = can(`${meta.module}.create`);
     return (
-        <Crud
-            title={type === "customer" ? "Customers" : "Suppliers"}
-            path={PARTIES}
-            filter={`type=${type}`}
-            search="Search by name or phone"
-            addLabel={`Add ${type}`}
-            initial={{ type, payment_terms_days: 0, credit_limit: 0, opening_balance: 0 }}
-            fields={fields}
-            columns={[
-                { head: "Name", cell: (r) => <Link href={`${base}/${r.id}`}>{r.name}</Link> },
-                { head: "Phone", cell: (r) => r.phone || "-" },
-                { head: "GSTIN", cell: (r) => (r.gstin ? <Tag>{r.gstin}</Tag> : "-") },
-                ...(showDues
-                    ? [
-                          {
-                              head: type === "customer" ? "They owe" : "You owe",
-                              num: true,
-                              cell: (r: Party) => (r.due < 0 ? `Advance ${money(-r.due)}` : money(r.due)),
-                          },
-                      ]
-                    : []),
-            ]}
-        />
+        <>
+            <PageHead title={meta.many}>
+                {canCreate && (
+                    <Link className="button primary" href={`${meta.base}/new`}>
+                        Add {meta.one.toLowerCase()}
+                    </Link>
+                )}
+            </PageHead>
+            <List<Party>
+                href={(r) => `${meta.base}/${r.id}`}
+                path={partyListPath(type)}
+                empty={`No ${meta.many.toLowerCase()} yet.`}
+                columns={[
+                    { head: `${meta.one} ID`, sort: "code", cell: (r) => r.code },
+                    { head: "Name", sort: "name", cell: (r) => r.name },
+                    { head: "Mobile", sort: "phone", cell: (r) => r.phone || "-" },
+                    { head: "GSTIN", sort: "gstin", cell: (r) => (r.gstin ? <Tag>{r.gstin}</Tag> : "-") },
+                    {
+                        head: "Actions",
+                        cell: (r) => (
+                            <span className="icons">
+                                <Link className="button" href={`${meta.base}/${r.id}`} aria-label={`View ${r.name}`} title="View">
+                                    <Icon d="M2 12s4-7 10-7 10 7 10 7-4 7-10 7S2 12 2 12zM12 9a3 3 0 1 0 0 6 3 3 0 0 0 0-6z" />
+                                </Link>
+                                {canEdit && (
+                                    <Link className="button" href={`${meta.base}/${r.id}/edit`} aria-label={`Edit ${r.name}`} title="Edit">
+                                        <Icon d="M4 20h4L19 9l-4-4L4 16zM13 7l4 4" />
+                                    </Link>
+                                )}
+                            </span>
+                        ),
+                    },
+                ]}
+            />
+        </>
     );
 }

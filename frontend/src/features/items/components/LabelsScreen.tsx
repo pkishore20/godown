@@ -32,7 +32,7 @@ function Labels() {
     const item = data?.data.find((i) => String(i.id) === id);
     return (
         <>
-            <PageHead title="Labels" note="Shelf and product labels with a scannable barcode.">
+            <PageHead title="Labels">
                 <button className="primary" disabled={!item} onClick={() => window.print()}>
                     Print
                 </button>
