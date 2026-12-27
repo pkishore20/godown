@@ -13,6 +13,7 @@ use App\Models\Mission;
 use App\Models\User;
 use App\Services\Accounts\DayCloseService;
 use App\Services\Insights\InsightService;
+use Illuminate\Http\Request;
 
 class InsightController extends Controller
 {
@@ -36,9 +37,15 @@ class InsightController extends Controller
         return $this->insights->trustScore();
     }
 
-    public function leaks()
+    public function leaks(Request $request)
     {
-        return $this->insights->leaks();
+        $leaks = $this->insights->leaks();
+        // A loss against cost gives the cost away.
+        if (! $request->user()->allows('costs.view')) {
+            $leaks['below_cost'] = [];
+        }
+
+        return $leaks;
     }
 
     public function dayClose(ShowDayCloseRequest $request, DayCloseService $days)
@@ -73,7 +80,7 @@ class InsightController extends Controller
         $data = $request->validated();
         $mission = $id ? Mission::findOrFail($id) : new Mission;
         // Staff may report progress; only approvers define or reassign missions.
-        if (! $request->user()->role->can('approve')) {
+        if (! $request->user()->allows('approve')) {
             abort_unless($id && array_keys($data) === ['progress'], 403, 'Your role does not allow this.');
         }
         if (! empty($data['assignee_id'])) {

@@ -22,7 +22,7 @@ class PurchaseService
             $priceDiff = $order ? round($line->price - $order->price, 2) : 0;
 
             return [
-                'item' => $line->item->name, 'billed_qty' => $line->qty, 'billed_price' => $line->price,
+                'item' => $line->item->name ?? $line->description, 'billed_qty' => $line->qty, 'billed_price' => $line->price,
                 'ordered_qty' => $order?->qty, 'ordered_price' => $order?->price, 'received_qty' => $received,
                 'price_diff' => $priceDiff,
                 'ok' => $bill->source !== null && abs($priceDiff) < 0.01 && ($received === null || $line->qty <= $received),

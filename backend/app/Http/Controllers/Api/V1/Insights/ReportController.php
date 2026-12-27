@@ -4,6 +4,7 @@ namespace App\Http\Controllers\Api\V1\Insights;
 
 use App\Http\Controllers\Controller;
 use App\Http\Requests\Accounts\PeriodRequest;
+use App\Models\User;
 use App\Services\Insights\ReportService;
 use Illuminate\Http\Request;
 
@@ -27,39 +28,50 @@ class ReportController extends Controller
 
     public function index(Request $request)
     {
-        return collect(self::REPORTS)->filter(fn ($r, $k) => $request->user()->role->can($r[1]) && $this->costAllowed($request, $k))->map(fn ($r, $k) => ['key' => $k, 'title' => $r[0]])->values();
+        return collect(self::allowed($request->user()))->map(fn ($k) => ['key' => $k, 'title' => self::REPORTS[$k][0]])->values();
     }
 
     public function show(PeriodRequest $request, string $report, ReportService $reports)
     {
-        [$title, $permission] = self::REPORTS[$report] ?? abort(404);
-        abort_unless($request->user()->role->can($permission) && $this->costAllowed($request, $report), 403, 'Your role does not allow this.');
+        self::authorizeReport($request->user(), $report);
         [$from, $to] = $request->period();
+        $rows = self::rows($request->user(), $reports, $report, $from, $to);
+
+        if ($this->wantsFile($request, 'reports')) {
+            return $this->file($report, $rows);
+        }
+
+        return ['title' => self::REPORTS[$report][0], 'from' => $from, 'to' => $to, 'rows' => $rows];
+    }
+
+    /** @return list<string> */
+    public static function allowed(User $user): array
+    {
+        return array_values(array_filter(array_keys(self::REPORTS), fn ($k) => $user->allows(self::REPORTS[$k][1])
+            && ($user->allows('costs.view') || ! in_array($k, self::COST_REPORTS, true))));
+    }
+
+    public static function authorizeReport(User $user, string $report): void
+    {
+        abort_unless(isset(self::REPORTS[$report]), 404);
+        abort_unless(in_array($report, self::allowed($user), true), 403, 'Your role does not allow this.');
+    }
+
+    /** @return list<object> */
+    public static function rows(User $user, ReportService $reports, string $report, string $from, string $to): array
+    {
         $rows = $reports->run($report, $from, $to);
-        if ($report === 'stock-summary' && ! $request->user()->role->can('costs.view')) {
+        if ($report === 'stock-summary' && ! $user->allows('costs.view')) {
             foreach ($rows as $row) {
                 unset($row->value);
             }
         }
 
-        if ($request->query('format') === 'csv') {
-            return response()->streamDownload(function () use ($rows) {
-                $out = fopen('php://output', 'w');
-                if ($rows) {
-                    fputcsv($out, array_keys((array) $rows[0]), escape: '');
-                }
-                foreach ($rows as $row) {
-                    // Neutralise spreadsheet formula injection from free-text fields.
-                    fputcsv($out, array_map(fn ($v) => is_string($v) && ! is_numeric($v) && preg_match('/^[=+\-@\t\r]/', $v) ? "'".$v : $v, (array) $row), escape: '');
-                }
-            }, "{$report}.csv", ['Content-Type' => 'text/csv']);
+        // The day book lists purchases and money paid out among everything else.
+        if ($report === 'day-book' && ! $user->allows('costs.view')) {
+            $rows = array_values(array_filter($rows, fn ($r) => ! in_array($r->type, ['bill', 'debit_note', 'purchase_order', 'goods_receipt', 'payment_out'], true)));
         }
 
-        return ['title' => $title, 'from' => $from, 'to' => $to, 'rows' => $rows];
-    }
-
-    private function costAllowed(Request $request, string $report): bool
-    {
-        return $request->user()->role->can('costs.view') || ! in_array($report, self::COST_REPORTS, true);
+        return $rows;
     }
 }

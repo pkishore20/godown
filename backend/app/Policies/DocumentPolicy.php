@@ -22,7 +22,7 @@ class DocumentPolicy
 
     public function create(User $user, DocType $type): Response
     {
-        return $this->can($user, $type->module().'.edit');
+        return $this->can($user, $type->module().'.create');
     }
 
     public function update(User $user, Document $document): Response
@@ -30,20 +30,26 @@ class DocumentPolicy
         return $this->can($user, $document->type->module().'.edit');
     }
 
+    /** Posted papers are never edited; cancelling is how one is removed. */
+    public function delete(User $user, Document $document): Response
+    {
+        return $this->can($user, $document->type->module().'.delete');
+    }
+
     /** Warehouse staff pick and pack sales orders they may only view. */
     public function progress(User $user, Document $document): Response
     {
-        return $user->role->can('stock.edit') ? $this->view($user, $document) : $this->update($user, $document);
+        return $user->allows('stock.edit') ? $this->view($user, $document) : $this->update($user, $document);
     }
 
     /** Matching a bill compares purchase prices. */
     public function match(User $user, Document $document): Response
     {
-        return $user->role->can('costs.view') ? $this->view($user, $document) : $this->can($user, 'costs.view');
+        return $user->allows('costs.view') ? $this->view($user, $document) : $this->can($user, 'costs.view');
     }
 
     private function can(User $user, string $permission): Response
     {
-        return $user->role->can($permission) ? Response::allow() : Response::deny('Your role does not allow this.');
+        return $user->allows($permission) ? Response::allow() : Response::deny('Your role does not allow this.');
     }
 }

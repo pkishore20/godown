@@ -7,6 +7,7 @@ use App\Http\Requests\Accounts\PeriodRequest;
 use App\Http\Requests\Accounts\SaveExpenseRequest;
 use App\Models\Branch;
 use App\Models\Expense;
+use App\Models\Party;
 use App\Services\Accounts\AccountsService;
 use App\Services\AuditService;
 use Illuminate\Http\Request;
@@ -17,21 +18,36 @@ class AccountsController extends Controller
 
     public function overview(PeriodRequest $request)
     {
-        return $this->accounts->overview(...$request->period());
+        $figures = $this->accounts->overview(...$request->period());
+        // What was bought, what it cost and what was earned on it stay with those who may see costs.
+        if (! $request->user()->allows('costs.view')) {
+            foreach (['purchases', 'cost_of_goods', 'gross_profit', 'net_profit', 'payable', 'paid_out'] as $key) {
+                $figures[$key] = null;
+            }
+        }
+
+        return $figures;
     }
 
     public function gst(PeriodRequest $request)
     {
+        // The return sets tax on purchases against tax on sales.
+        $this->need($request, 'costs.view');
+
         return $this->accounts->gst(...$request->period());
     }
 
-    public function valuation()
+    public function valuation(Request $request)
     {
+        $this->need($request, 'costs.view');
+
         return $this->accounts->valuation();
     }
 
     public function tally(PeriodRequest $request)
     {
+        $this->need($request, 'accounts.export');
+        $this->need($request, 'costs.view');
         [$from, $to] = $request->period();
 
         return response($this->accounts->tallyXml($from, $to), 200, [
@@ -42,7 +58,17 @@ class AccountsController extends Controller
 
     public function expenses(Request $request)
     {
-        return Expense::with('branch:id,name')->orderByDesc('date')->orderByDesc('id')->paginate($this->perPage($request));
+        $query = Expense::with('branch:id,name')
+            ->when($request->query('q'), fn ($q, $t) => $q->where(fn ($w) => $w->whereLike('category', $this->like($t))->orWhereLike('vendor', $this->like($t))))
+            ->orderByDesc('date')->orderByDesc('id');
+        $this->sorted($query, $request, ['date' => 'date', 'category' => 'category', 'vendor' => 'vendor', 'method' => 'method', 'amount' => 'amount']);
+        if ($this->wantsFile($request, 'accounts')) {
+            return $this->file('expenses', $query->lazy()->map(fn (Expense $e) => [
+                'date' => $e->toArray()['date'], 'category' => $e->category, 'paid_to' => $e->vendor, 'method' => $e->method, 'amount' => $e->amount,
+            ]));
+        }
+
+        return $query->paginate($this->perPage($request));
     }
 
     public function saveExpense(SaveExpenseRequest $request, AuditService $audit, ?int $id = null)
@@ -62,6 +88,10 @@ class AccountsController extends Controller
         $expense = Expense::findOrFail($id);
         $expense->delete();
         $audit->log('deleted', "Expense {$expense->category} {$expense->amount}", 'expense', $id);
+        $vendor = $expense->vendor ? Party::where('type', 'supplier')->whereRaw('lower(name) = ?', [mb_strtolower($expense->vendor)])->first() : null;
+        if ($vendor) {
+            $audit->log('expense_deleted', "Expense {$expense->category} deleted", 'party', $vendor->id);
+        }
 
         return response()->noContent();
     }

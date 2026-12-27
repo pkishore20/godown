@@ -71,7 +71,7 @@ class AccountsService
         $returns = $docs(['credit_note']);
         $inward = $docs(['bill']);
         $inwardReturns = $docs(['debit_note']);
-        $hsn = $sales->flatMap->lines->groupBy(fn ($l) => ($l->item->hsn ?: '-').'|'.$l->tax_rate)->map(fn ($g, $k) => [
+        $hsn = $sales->flatMap->lines->groupBy(fn ($l) => ($l->item?->hsn ?: '-').'|'.$l->tax_rate)->map(fn ($g, $k) => [
             'hsn' => explode('|', $k)[0], 'tax_rate' => (float) explode('|', $k)[1], 'qty' => round($g->sum('qty'), 3),
             'taxable' => round($g->sum('taxable'), 2), 'tax' => round($g->sum('tax_amount'), 2),
         ])->values();
@@ -118,7 +118,7 @@ class AccountsService
                 $partyIsDebit = in_array($d->type->value, ['invoice', 'debit_note'], true);
                 $party = $d->party->name ?? 'Cash';
                 $entries = [[$party, $d->total, $partyIsDebit], [$ledger, $d->taxable, ! $partyIsDebit]];
-                foreach (['cgst' => 'CGST', 'sgst' => 'SGST', 'igst' => 'IGST', 'round_off' => 'Round Off'] as $k => $name) {
+                foreach (['cgst' => 'CGST', 'sgst' => 'SGST', 'igst' => 'IGST', 'shipping' => 'Shipping Charges', 'round_off' => 'Round Off'] as $k => $name) {
                     if ($d->$k != 0) {
                         $entries[] = [$name, $d->$k, ! $partyIsDebit];
                     }

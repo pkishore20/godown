@@ -36,7 +36,9 @@ class SettingsController extends Controller
 
     public function users()
     {
-        return User::forCompany($this->companyId())->with('branch:id,name')->orderBy('name')->get();
+        return User::forCompany($this->companyId())->with('branch:id,name', 'customRole')->orderBy('name')->get()
+            ->map(fn (User $u) => collect($u->toArray())->except('custom_role')->all() + ['role_name' => $u->customRole->name ?? ucfirst($u->role->value)])
+            ->map(fn (array $u) => ['role' => $u['custom_role_id'] ? "custom:{$u['custom_role_id']}" : $u['role']] + $u);
     }
 
     public function saveUser(SaveUserRequest $request, PlanLimitService $limit, AuditService $audit, ?int $id = null)
@@ -57,6 +59,10 @@ class SettingsController extends Controller
             unset($data['password']);
         }
         $data['email'] = strtolower($data['email']);
+        $data['custom_role_id'] = str_starts_with($data['role'], 'custom:') ? (int) substr($data['role'], 7) : null;
+        if ($data['custom_role_id']) {
+            $data['role'] = 'custom';
+        }
         $user->fill($data);
         $user->company_id = $this->companyId();
         $user->save();
@@ -76,7 +82,19 @@ class SettingsController extends Controller
 
     public function activity(Request $request)
     {
-        return ActivityLog::with('user:id,name')->orderByDesc('id')->paginate($this->perPage($request));
+        $query = ActivityLog::with('user:id,name')
+            ->when($request->query('q'), fn ($q, $t) => $q->where(fn ($w) => $w->whereLike('summary', $this->like($t))->orWhereLike('action', $this->like($t))
+                ->orWhereHas('user', fn ($u) => $u->whereLike('name', $this->like($t)))))
+            ->orderByDesc('id');
+        $this->sorted($query, $request, ['date' => 'created_at', 'action' => 'action', 'summary' => 'summary',
+            'user' => User::select('name')->whereColumn('users.id', 'activity_logs.user_id')]);
+        if ($this->wantsFile($request)) {
+            return $this->file('activity', $query->lazy()->map(fn (ActivityLog $a) => [
+                'when' => $a->created_at->format('Y-m-d H:i'), 'who' => $a->user->name ?? 'System', 'action' => $a->action, 'details' => $a->summary,
+            ]));
+        }
+
+        return $query->paginate($this->perPage($request));
     }
 
     public function plan()

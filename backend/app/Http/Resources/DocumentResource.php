@@ -22,7 +22,7 @@ class DocumentResource extends JsonResource
     {
         $doc = $this->resource;
         // A purchase paper shows other roles what to receive, not what it cost.
-        if (! $doc->type->isSale() && ! $request->user()->role->can('costs.view')) {
+        if (! $doc->type->isSale() && ! $request->user()->allows('costs.view')) {
             $doc->lines->makeHidden(['price', 'discount_pct', 'taxable', 'tax_amount', 'total']);
             $doc->unsetRelation('allocations');
 

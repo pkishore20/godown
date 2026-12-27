@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use App\Services\NumberingService;
 use App\Traits\BelongsToCompany;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
@@ -28,7 +29,15 @@ class Party extends Model
 
     use BelongsToCompany;
 
-    protected $guarded = ['id', 'company_id'];
+    protected $guarded = ['id', 'company_id', 'code'];
+
+    /** Every new contact gets the next ID, however it is created. */
+    protected static function booted(): void
+    {
+        static::creating(function (Party $party) {
+            $party->code = app(NumberingService::class)->code($party->type, $party->type === 'supplier' ? 'VEN' : 'CUS');
+        });
+    }
 
     protected $casts = ['credit_limit' => 'float', 'opening_balance' => 'float', 'is_active' => 'boolean', 'payment_terms_days' => 'integer'];
 
@@ -53,6 +62,6 @@ class Party extends Model
     /** What is owed to a supplier adds up to purchase prices. */
     public static function hidesDues(string $type, User $user): bool
     {
-        return $type === 'supplier' && ! $user->role->can('costs.view');
+        return $type === 'supplier' && ! $user->allows('costs.view');
     }
 }

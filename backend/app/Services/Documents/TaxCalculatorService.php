@@ -17,18 +17,20 @@ class TaxCalculatorService
     }
 
     /** @param list<array> $lines */
-    public function totals(array $lines, bool $interState, bool $roundTotals): array
+    public function totals(array $lines, bool $interState, bool $roundTotals, float $shipping = 0, ?float $roundOff = null): array
     {
         $sum = fn (string $k) => round(array_sum(array_column($lines, $k)), 2);
         $tax = $sum('tax_amount');
-        $gross = $sum('total');
-        $total = $roundTotals ? round($gross) : $gross;
+        // Shipping is added as entered, after tax.
+        $gross = round($sum('total') + $shipping, 2);
+        // A round off typed by the user wins over the company's automatic rounding.
+        $total = $roundOff !== null ? round($gross + $roundOff, 2) : ($roundTotals ? round($gross) : $gross);
         $cgst = $interState ? 0 : round($tax / 2, 2);
 
         return [
             'subtotal' => $sum('gross'), 'discount' => $sum('discount'), 'taxable' => $sum('taxable'),
             'cgst' => $cgst, 'sgst' => $interState ? 0 : round($tax - $cgst, 2), 'igst' => $interState ? $tax : 0,
-            'round_off' => round($total - $gross, 2), 'total' => $total,
+            'shipping' => round($shipping, 2), 'round_off' => round($total - $gross, 2), 'total' => $total,
         ];
     }
 }

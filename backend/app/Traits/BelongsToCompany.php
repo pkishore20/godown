@@ -16,6 +16,9 @@ trait BelongsToCompany
                 ? $query->whereRaw('1 = 0')
                 : $query->where($query->getModel()->getTable().'.company_id', $id);
         });
-        static::creating(fn ($model) => $model->company_id = app(Tenant::class)->id());
+        // Returns nothing on purpose: a value here would stop the model's own creating hooks from running.
+        static::creating(function ($model) {
+            $model->company_id = app(Tenant::class)->id();
+        });
     }
 }

@@ -51,7 +51,7 @@ class DocumentService
             }
 
             // A return with no original to check it against is open-ended credit: approvers only.
-            if (! $source && in_array($type, [DocType::CreditNote, DocType::DebitNote], true) && ! auth()->user()?->role->can('approve')) {
+            if (! $source && in_array($type, [DocType::CreditNote, DocType::DebitNote], true) && ! auth()->user()?->allows('approve')) {
                 throw new RuleViolationException('Raise the return from its original '.($type === DocType::CreditNote ? 'invoice' : 'bill').', or ask a manager.');
             }
 
@@ -66,7 +66,10 @@ class DocumentService
             }
             $this->checkDiscount($type, $source, $company, $prepared);
 
-            $totals = $this->tax->totals($prepared, $place !== $company->state_code, (bool) $company->setting('round_totals'));
+            $shipping = (float) ($data['shipping'] ?? 0);
+            $this->checkReturnedShipping($type, $source, $shipping);
+            $totals = $this->tax->totals($prepared, $place !== $company->state_code, (bool) $company->setting('round_totals'),
+                $shipping, isset($data['round_off']) ? (float) $data['round_off'] : null);
             $this->checkPurchaseLimit($type, $source, $company, $totals['total']);
             $status = $this->needsApproval($type, $company, $totals['total'], $prepared) ? 'pending_approval' : $type->initialStatus();
 
@@ -194,58 +197,72 @@ class DocumentService
 
     private function prepareLine(DocType $type, ?Document $source, array $input, ?Party $party, array &$claimed): array
     {
-        $item = Item::findOrFail($input['item_id']);
-        $unit = $input['unit'] ?? $item->unit;
+        // Without an item the line is typed by hand: it is charged, but no stock moves.
+        $item = isset($input['item_id']) ? Item::findOrFail($input['item_id']) : null;
+        $name = $item->name ?? $input['description'];
+        $unit = $input['unit'] ?? $item->unit ?? 'Nos';
         $factor = 1.0;
-        if ($unit !== $item->unit) {
+        if ($item && $unit !== $item->unit) {
             $factor = (float) ($item->units()->where('unit', $unit)->value('factor')
-                ?? throw new RuleViolationException("{$item->name} has no unit '{$unit}'."));
+                ?? throw new RuleViolationException("{$name} has no unit '{$unit}'."));
         }
         $qty = round((float) $input['qty'], 3);
 
         $sourceLine = null;
         if ($source) {
-            $sourceLine = $source->lines()->where('item_id', $item->id)
-                ->when($input['source_line_id'] ?? null, fn ($q, $id) => $q->whereKey($id))->first()
-                ?? throw new RuleViolationException("{$item->name} is not on {$source->number}.");
+            $sourceLine = $source->lines()->where('item_id', $item?->id)
+                ->when($input['source_line_id'] ?? null, fn ($q, $id) => $q->whereKey($id))
+                ->when(! $item && empty($input['source_line_id']), fn ($q) => $q->where('description', $name))->first()
+                ?? throw new RuleViolationException("{$name} is not on {$source->number}.");
             if ($unit !== $sourceLine->unit) {
-                throw new RuleViolationException("Use the unit of {$source->number} ({$sourceLine->unit}) for {$item->name}.");
+                throw new RuleViolationException("Use the unit of {$source->number} ({$sourceLine->unit}) for {$name}.");
             }
             $claimed[$sourceLine->id] = ($claimed[$sourceLine->id] ?? 0) + $qty;
             $open = round($sourceLine->qty - $sourceLine->fulfilled_qty, 3);
             if ($claimed[$sourceLine->id] > $open + 0.0005) {
-                throw new RuleViolationException("Only {$open} {$sourceLine->unit} of {$item->name} left on {$source->number}.");
+                throw new RuleViolationException("Only {$open} {$sourceLine->unit} of {$name} left on {$source->number}.");
             }
         }
 
         $batchId = $input['batch_id'] ?? $sourceLine?->batch_id;
-        if (! $batchId && ! empty($input['batch_no']) && $type->stockDirection($source?->type) > 0) {
+        if ($item && ! $batchId && ! empty($input['batch_no']) && $type->stockDirection($source?->type) > 0) {
             $batchId = Batch::firstOrCreate(
                 ['item_id' => $item->id, 'batch_no' => $input['batch_no']],
                 ['expiry_date' => $input['expiry_date'] ?? null]
             )->id;
         }
-        if ($batchId && ! Batch::whereKey($batchId)->where('item_id', $item->id)->exists()) {
-            throw new RuleViolationException("That batch does not belong to {$item->name}.");
+        if ($batchId && (! $item || ! Batch::whereKey($batchId)->where('item_id', $item->id)->exists())) {
+            throw new RuleViolationException("That batch does not belong to {$name}.");
         }
 
-        $price = $input['price'] ?? $sourceLine->price
-            ?? ($type->isSale()
+        $price = $input['price'] ?? $sourceLine->price ?? null;
+        if ($price === null) {
+            $item ?? throw new RuleViolationException("Enter a rate for {$name}.");
+            $price = $type->isSale()
                 ? ($party?->priceList?->prices()->where('item_id', $item->id)->value('price') ?? $item->sale_price) * $factor
-                : $item->purchase_price * $factor);
-        $discount = (float) ($input['discount_pct'] ?? $sourceLine->discount_pct ?? 0);
-        $rate = (float) ($input['tax_rate'] ?? $sourceLine->tax_rate ?? $item->tax_rate);
+                : $item->purchase_price * $factor;
+        }
+        if (isset($input['discount'])) {
+            $gross = round($qty * (float) $price, 2);
+            if ((float) $input['discount'] > $gross + 0.004) {
+                throw new RuleViolationException("The discount on {$name} is more than its amount.");
+            }
+            $discount = $gross > 0 ? round((float) $input['discount'] / $gross * 100, 6) : 0.0;
+        } else {
+            $discount = (float) ($input['discount_pct'] ?? $sourceLine->discount_pct ?? 0);
+        }
+        $rate = (float) ($input['tax_rate'] ?? $sourceLine->tax_rate ?? $item->tax_rate ?? 0);
 
         if ($sourceLine && in_array($type, [DocType::CreditNote, DocType::DebitNote], true)
             && (round($price * (1 - $discount / 100), 2) > round($sourceLine->price * (1 - $sourceLine->discount_pct / 100), 2) || $rate !== (float) $sourceLine->tax_rate)) {
-            throw new RuleViolationException("{$item->name} cannot be returned for more than it was charged on {$source->number}.");
+            throw new RuleViolationException("{$name} cannot be returned for more than it was charged on {$source->number}.");
         }
 
         return $this->tax->line($qty, (float) $price, $discount, $rate) + [
-            'item_id' => $item->id,
+            'item_id' => $item?->id,
             'batch_id' => $batchId,
             'source_line_id' => $sourceLine?->id,
-            'description' => $input['description'] ?? $item->name,
+            'description' => $input['description'] ?? $name,
             'qty' => $qty,
             'unit' => $unit,
             'unit_factor' => $factor,
@@ -255,9 +272,21 @@ class DocumentService
         ];
     }
 
+    /** A return cannot give back more shipping than the original charged. */
+    private function checkReturnedShipping(DocType $type, ?Document $source, float $shipping): void
+    {
+        if (! $source || $shipping <= 0 || ! in_array($type, [DocType::CreditNote, DocType::DebitNote], true)) {
+            return;
+        }
+        $returned = (float) $source->children()->where('type', $type)->whereNotIn('status', ['cancelled', 'rejected'])->sum('shipping');
+        if ($shipping + $returned > $source->shipping + 0.001) {
+            throw new RuleViolationException("{$source->number} charged {$source->shipping} for shipping; no more than that can be returned.");
+        }
+    }
+
     private function needsApproval(DocType $type, Company $company, float $total, array $lines): bool
     {
-        if (auth()->user()?->role->can('approve')) {
+        if (auth()->user()?->allows('approve')) {
             return false;
         }
         if ($type === DocType::PurchaseOrder) {
@@ -271,7 +300,7 @@ class DocumentService
     /** Billing directly must not get round the discount limit that sales orders enforce. */
     private function checkDiscount(DocType $type, ?Document $source, Company $company, array $lines): void
     {
-        if (! in_array($type, [DocType::Invoice, DocType::Challan], true) || auth()->user()?->role->can('approve')) {
+        if (! in_array($type, [DocType::Invoice, DocType::Challan], true) || auth()->user()?->allows('approve')) {
             return;
         }
         $limit = $company->setting('discount_approval_above');
@@ -288,7 +317,7 @@ class DocumentService
     /** Receiving or billing directly must not get round the limit that purchase orders enforce. */
     private function checkPurchaseLimit(DocType $type, ?Document $source, Company $company, float $total): void
     {
-        if (! in_array($type, [DocType::GoodsReceipt, DocType::Bill], true) || auth()->user()?->role->can('approve')) {
+        if (! in_array($type, [DocType::GoodsReceipt, DocType::Bill], true) || auth()->user()?->allows('approve')) {
             return;
         }
         $limit = $company->setting('po_approval_above');
@@ -303,7 +332,7 @@ class DocumentService
         if ($direction === 0) {
             return;
         }
-        foreach ($doc->lines()->with('item')->get()->sortBy('item_id') as $line) {
+        foreach ($doc->lines()->whereNotNull('item_id')->with('item')->get()->sortBy('item_id') as $line) {
             // Purchases set the cost (net of discount, per base unit); returns come back at average.
             $cost = $direction > 0 && ! $doc->type->isSale() ? $line->taxable / ($line->qty * $line->unit_factor) : null;
             $applied = $this->ledger->move($line->item, $doc->warehouse_id, $direction * $line->qty * $line->unit_factor,
@@ -359,7 +388,7 @@ class DocumentService
             return;
         }
         $due = $party->due();
-        if ($due > $party->credit_limit && ! auth()->user()?->role->can('approve')) {
+        if ($due > $party->credit_limit && ! auth()->user()?->allows('approve')) {
             throw new RuleViolationException("This would take {$party->name} over the credit limit of {$party->credit_limit}.");
         }
     }

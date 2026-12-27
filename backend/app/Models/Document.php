@@ -16,7 +16,7 @@ class Document extends Model
 
     protected $guarded = ['id', 'company_id'];
 
-    protected $casts = ['type' => DocType::class, 'date' => 'date:Y-m-d', 'due_date' => 'date:Y-m-d', 'meta' => 'array', 'subtotal' => 'float', 'discount' => 'float', 'taxable' => 'float', 'cgst' => 'float', 'sgst' => 'float', 'igst' => 'float', 'round_off' => 'float', 'total' => 'float', 'settled' => 'float'];
+    protected $casts = ['type' => DocType::class, 'date' => 'date:Y-m-d', 'due_date' => 'date:Y-m-d', 'meta' => 'array', 'subtotal' => 'float', 'discount' => 'float', 'taxable' => 'float', 'cgst' => 'float', 'sgst' => 'float', 'igst' => 'float', 'shipping' => 'float', 'round_off' => 'float', 'total' => 'float', 'settled' => 'float'];
 
     protected $appends = ['balance'];
 
@@ -70,6 +70,6 @@ class Document extends Model
     protected function costAttributes(): array
     {
         // Partial selects may not load the type at all.
-        return isset($this->attributes['type']) && ! $this->type->isSale() ? ['subtotal', 'discount', 'taxable', 'cgst', 'sgst', 'igst', 'round_off', 'total', 'settled', 'balance'] : [];
+        return isset($this->attributes['type']) && ! $this->type->isSale() ? ['subtotal', 'discount', 'taxable', 'cgst', 'sgst', 'igst', 'shipping', 'round_off', 'total', 'settled', 'balance'] : [];
     }
 }

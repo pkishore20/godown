@@ -7,6 +7,7 @@ use App\Http\Requests\Stock\SaveBranchRequest;
 use App\Http\Requests\Stock\SaveWarehouseRequest;
 use App\Http\Requests\Stock\StoreStockOrderRequest;
 use App\Models\Branch;
+use App\Models\Item;
 use App\Models\StockBalance;
 use App\Models\StockOrder;
 use App\Models\Warehouse;
@@ -18,7 +19,7 @@ class StockController extends Controller
 {
     public function warehouses(Request $request)
     {
-        $costs = $request->user()->role->can('costs.view');
+        $costs = $request->user()->allows('costs.view');
 
         return Warehouse::with('branch:id,name')->orderBy('name')->get()->map(fn ($w) => $w->toArray() + array_filter([
             'sku_count' => StockBalance::where('warehouse_id', $w->id)->where('qty', '>', 0)->distinct()->count('item_id'),
@@ -55,17 +56,41 @@ class StockController extends Controller
 
     public function balances(Request $request)
     {
-        return StockBalance::with('item:id,name,sku,unit,avg_cost,barcode', 'warehouse:id,name', 'batch:id,batch_no,expiry_date')
+        $query = StockBalance::with('item:id,name,sku,unit,avg_cost,barcode', 'warehouse:id,name', 'batch:id,batch_no,expiry_date')
             ->when($request->query('warehouse_id'), fn ($q, $w) => $q->where('warehouse_id', (int) $w))
             ->when($request->query('item_id'), fn ($q, $i) => $q->where('item_id', (int) $i))
-            ->where('qty', '!=', 0)->orderBy('item_id')->paginate($this->perPage($request));
+            ->when($request->query('q'), fn ($q, $t) => $q->whereHas('item', fn ($i) => $i->whereLike('name', $this->like($t))->orWhereLike('sku', $this->like($t))))
+            ->where('qty', '!=', 0)->orderBy('item_id');
+        $this->sorted($query, $request, ['qty' => 'qty',
+            'item' => Item::select('name')->whereColumn('items.id', 'stock_balances.item_id'),
+            'warehouse' => Warehouse::select('name')->whereColumn('warehouses.id', 'stock_balances.warehouse_id')]);
+        if ($this->wantsFile($request, 'stock')) {
+            $costs = $request->user()->allows('costs.view');
+
+            return $this->file('stock-on-hand', $query->lazy()->map(fn (StockBalance $b) => [
+                'item' => $b->item->name, 'sku' => $b->item->sku, 'warehouse' => $b->warehouse->name, 'batch' => $b->batch?->batch_no, 'qty' => $b->qty, 'unit' => $b->item->unit,
+            ] + ($costs ? ['value' => round($b->qty * (float) $b->item->avg_cost, 2)] : [])));
+        }
+
+        return $query->paginate($this->perPage($request));
     }
 
     public function orders(Request $request)
     {
-        return StockOrder::with('warehouse:id,name', 'toWarehouse:id,name')->withCount('lines')
+        $query = StockOrder::with('warehouse:id,name', 'toWarehouse:id,name')->withCount('lines')
             ->when($request->query('type'), fn ($q, $t) => $q->where('type', $t))
-            ->orderByDesc('id')->paginate($this->perPage($request));
+            ->when($request->query('q'), fn ($q, $t) => $q->whereLike('number', $this->like($t)))
+            ->orderByDesc('id');
+        $this->sorted($query, $request, ['number' => 'number', 'date' => 'created_at', 'status' => 'status', 'lines' => 'lines_count',
+            'warehouse' => Warehouse::select('name')->whereColumn('warehouses.id', 'stock_orders.warehouse_id')]);
+        if ($this->wantsFile($request, 'stock')) {
+            return $this->file('stock-entries', $query->lazy()->map(fn (StockOrder $o) => [
+                'number' => $o->number, 'date' => substr((string) $o->created_at, 0, 10), 'warehouse' => $o->warehouse->name,
+                'to_warehouse' => $o->toWarehouse?->name, 'lines' => $o->getAttribute('lines_count'), 'status' => $o->status,
+            ]));
+        }
+
+        return $query->paginate($this->perPage($request));
     }
 
     public function order(int $id)

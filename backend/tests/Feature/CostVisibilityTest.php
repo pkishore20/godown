@@ -21,14 +21,15 @@ class CostVisibilityTest extends TestCase
         $invoice = $this->doc('invoice', [['item_id' => $item, 'qty' => 1]])->assertCreated()->json('id');
         $count = $this->postJson('/api/v1/stock-orders', ['type' => 'count', 'warehouse_id' => $this->warehouseId(), 'lines' => [['item_id' => $item, 'qty' => 2]]])->json('id');
 
-        $shared = ['items', "items/{$item}", "items/{$item}/ledger", 'stock', 'stock-orders', "stock-orders/{$count}", 'warehouses', 'dashboard', 'action-centre', "documents/{$invoice}", 'reports/stock-summary', 'search?q=Item'];
-        $purchaseSide = ['documents?type=purchase_order', 'documents?type=bill', "documents/{$order}", "documents/{$bill}", 'parties?type=supplier', "parties/{$supplier}", 'reorder', 'search?q=BILL', 'search?q=PO'];
+        $shared = ['items', "items/{$item}", "items/{$item}/ledger", 'stock', 'stock-orders', "stock-orders/{$count}", 'warehouses', 'dashboard', 'action-centre', "documents/{$invoice}", 'reports/stock-summary', 'search?q=Item', 'dashboard/inventory', 'items?format=csv'];
+        $purchaseSide = ['documents?type=purchase_order', 'documents?type=bill', "documents/{$order}", "documents/{$bill}", 'parties?type=supplier', "parties/{$supplier}", 'reorder', 'search?q=BILL', 'search?q=PO', 'documents/summary?type=bill', 'documents?type=bill&format=csv', 'parties?type=supplier&format=csv'];
         $leaks = [];
 
         foreach (['sales', 'warehouse'] as $role) {
             $this->as($this->role($owner, $role));
             foreach ([...$shared, ...($role === 'warehouse' ? $purchaseSide : [])] as $path) {
-                $body = $this->get("/api/v1/{$path}")->assertOk()->getContent();
+                $body = $this->get("/api/v1/{$path}")->assertOk();
+                $body = str_contains($path, 'format=csv') ? $body->streamedContent() : $body->getContent();
                 // 7391.37 alone, with GST (8721.82), or doubled for stock on hand (14782.74).
                 if (preg_match('/7391\.37|8721|8722|14782/', $body) || preg_match('/"(avg_cost|purchase_price|unit_cost)"/', $body)) {
                     $leaks[] = "{$role}: {$path}";
@@ -38,7 +39,7 @@ class CostVisibilityTest extends TestCase
         $this->assertSame([], $leaks);
 
         // The warehouse user is still signed in: whole purchase-money screens are closed.
-        foreach (['payments?direction=out', 'reports/purchases-by-supplier', 'reports/payables-ageing', "documents/{$bill}/match"] as $path) {
+        foreach (['payments?direction=out', 'payments/summary?direction=out', 'reports/purchases-by-supplier', 'reports/payables-ageing', "documents/{$bill}/match"] as $path) {
             $this->getJson("/api/v1/{$path}")->assertForbidden();
         }
         $this->assertNotContains('payables-ageing', collect($this->getJson('/api/v1/reports')->json())->pluck('key'));

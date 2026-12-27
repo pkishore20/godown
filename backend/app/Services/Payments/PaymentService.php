@@ -90,6 +90,8 @@ class PaymentService
                 $doc->status = DocumentService::paymentStatus($doc);
                 $doc->save();
                 $a->delete();
+                // The allocation is gone, so the bill or invoice keeps its own note of it.
+                $this->audit->log('payment_cancelled', "Payment {$payment->number} cancelled", 'document', $doc->id);
             }
             $payment->update(['status' => 'cancelled']);
             // The bank line is free to be matched again.

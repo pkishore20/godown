@@ -37,7 +37,10 @@ class StoreDocumentRequest extends FormRequest
             'notes' => 'nullable|string|max:1000',
             'payment_method' => 'nullable|in:cash,upi,bank,card,cheque',
             'lines' => 'required|array|min:1|max:200',
-            'lines.*.item_id' => 'required|integer',
+            'shipping' => 'nullable|numeric|min:0|max:99999999',
+            'round_off' => 'nullable|numeric|between:-1,1',
+            'lines.*.item_id' => 'nullable|integer',
+            'lines.*.discount' => 'nullable|numeric|min:0|max:999999999',
             'lines.*.source_line_id' => 'nullable|integer',
             'lines.*.batch_id' => 'nullable|integer',
             'lines.*.batch_no' => 'nullable|string|max:40',
@@ -47,7 +50,7 @@ class StoreDocumentRequest extends FormRequest
             'lines.*.price' => 'nullable|numeric|min:0|max:99999999',
             'lines.*.discount_pct' => 'nullable|numeric|min:0|max:100',
             'lines.*.tax_rate' => 'nullable|numeric|min:0|max:50',
-            'lines.*.description' => 'nullable|string|max:255',
+            'lines.*.description' => 'required_without:lines.*.item_id|nullable|string|max:255',
         ];
     }
 }

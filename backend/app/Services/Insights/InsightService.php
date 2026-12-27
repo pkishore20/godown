@@ -10,6 +10,7 @@ use App\Models\Document;
 use App\Models\Item;
 use App\Models\StockMovement;
 use App\Models\StockOrder;
+use App\Models\User;
 use App\Support\Tenant;
 use Illuminate\Support\Facades\DB;
 
@@ -64,6 +65,20 @@ class InsightService
         $rank = ['high' => 0, 'medium' => 1, 'low' => 2];
 
         return collect($out)->reject(fn ($d) => $hidden->has($d['key']))->sortBy(fn ($d) => $rank[$d['severity']])->values()->all();
+    }
+
+    /** Leave out advice about areas the user cannot open. */
+    public function visibleTo(User $user, array $decisions): array
+    {
+        $need = ['reorder' => 'purchases.view', 'price' => 'items.edit', 'dead_stock' => 'items.view', 'collect' => 'sales.view', 'expiry' => 'stock.view'];
+        $allowed = array_values(array_filter($decisions, fn ($d) => $user->allows($need[$d['kind']])));
+        if ($user->allows('costs.view')) {
+            return $allowed;
+        }
+        // "Sells below cost" says what the cost is near; reorder and dead-stock amounts are quantity times cost.
+        $allowed = array_values(array_filter($allowed, fn ($d) => $d['kind'] !== 'price'));
+
+        return array_map(fn ($d) => in_array($d['kind'], ['reorder', 'dead_stock'], true) ? ['value' => 0] + $d : $d, $allowed);
     }
 
     public function trustScore(): array

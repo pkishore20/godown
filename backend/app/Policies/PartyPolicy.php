@@ -21,7 +21,7 @@ class PartyPolicy
 
     public function create(User $user, string $type): Response
     {
-        return $this->can($user, $type, 'edit');
+        return $this->can($user, $type, 'create');
     }
 
     public function update(User $user, Party $party): Response
@@ -33,6 +33,6 @@ class PartyPolicy
     {
         $module = $type === 'customer' ? 'sales' : 'purchases';
 
-        return $user->role->can("$module.$ability") ? Response::allow() : Response::deny('Your role does not allow this.');
+        return $user->allows("$module.$ability") ? Response::allow() : Response::deny('Your role does not allow this.');
     }
 }

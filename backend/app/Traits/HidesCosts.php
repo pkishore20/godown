@@ -8,7 +8,7 @@ trait HidesCosts
     public function getHidden()
     {
         $user = auth()->user();
-        $hide = $user && ! $user->role->can('costs.view') ? $this->costAttributes() : [];
+        $hide = $user && ! $user->allows('costs.view') ? $this->costAttributes() : [];
 
         return array_merge(parent::getHidden(), $hide);
     }

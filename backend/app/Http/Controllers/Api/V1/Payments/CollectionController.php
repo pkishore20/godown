@@ -11,6 +11,7 @@ use App\Models\Document;
 use App\Services\Payments\CollectionService;
 use App\Services\Payments\PaymentLinkService;
 use App\Support\Tenant;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\Request;
 use Illuminate\Support\Carbon;
 
@@ -23,7 +24,34 @@ class CollectionController extends Controller
 
     public function index(Request $request)
     {
-        return Collection::orderByDesc('date')->orderByDesc('id')->paginate($this->perPage($request));
+        $query = $this->sorted($this->filtered($request)->orderByDesc('date')->orderByDesc('id'), $request,
+            ['reference' => 'reference', 'date' => 'date', 'narration' => 'narration', 'amount' => 'amount', 'status' => 'status']);
+
+        if ($this->wantsFile($request, 'accounts')) {
+            return $this->file('collections', $query->lazy()->map(fn (Collection $c) => array_intersect_key($c->toArray(), array_flip(['reference', 'date', 'narration', 'amount', 'status']))));
+        }
+
+        return $query->paginate($this->perPage($request));
+    }
+
+    public function summary(Request $request)
+    {
+        $query = $this->filtered($request);
+
+        return [
+            'count' => (clone $query)->count(),
+            'total' => round((float) (clone $query)->sum('amount'), 2),
+            'matched' => round((float) (clone $query)->where('status', 'matched')->sum('amount'), 2),
+            'unmatched' => round((float) $query->where('status', 'unmatched')->sum('amount'), 2),
+        ];
+    }
+
+    /** @return Builder<Collection> */
+    private function filtered(Request $request): Builder
+    {
+        return $this->period(Collection::query(), $request)
+            ->when($request->query('status'), fn ($q, $s) => $q->where('status', $s))
+            ->when($request->query('q'), fn ($q, $t) => $q->where(fn ($w) => $w->whereLike('reference', $this->like($t))->orWhereLike('narration', $this->like($t))));
     }
 
     public function match(MatchCollectionRequest $request, int $id, CollectionService $service)

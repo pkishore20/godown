@@ -24,10 +24,10 @@ class SessionResource extends JsonResource
                 'id' => $this->id,
                 'name' => $this->name,
                 'email' => $this->email,
-                'role' => $this->role->value,
+                'role' => $this->customRole->name ?? $this->role->value,
                 'branch_id' => $this->branch_id,
             ],
-            'permissions' => $this->role->permissions(),
+            'permissions' => $this->permissions(),
             'company' => [
                 'id' => $company->id,
                 'name' => $company->name,

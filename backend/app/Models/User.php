@@ -3,6 +3,7 @@
 namespace App\Models;
 
 use App\Enums\Role;
+use App\Support\Access;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Foundation\Auth\User as Authenticatable;
 
@@ -27,6 +28,35 @@ class User extends Authenticatable
     public function branch(): BelongsTo
     {
         return $this->belongsTo(Branch::class);
+    }
+
+    /** @return BelongsTo<CustomRole, $this> */
+    public function customRole(): BelongsTo
+    {
+        // Read before the tenant is set; the company is checked in permissions().
+        return $this->belongsTo(CustomRole::class)->withoutGlobalScope('company');
+    }
+
+    /** @return list<string> */
+    public function permissions(): array
+    {
+        if ($this->role === Role::Owner) {
+            return $this->role->permissions();
+        }
+        if ($this->role !== Role::Custom) {
+            // The owner may have changed what this built-in role can do in their company.
+            $own = $this->company->settings['role_permissions'][$this->role->value] ?? null;
+
+            return is_array($own) ? array_values(array_intersect(Access::grantable(), $own)) : $this->role->permissions();
+        }
+        $custom = $this->customRole;
+
+        return $custom && $custom->company_id === $this->company_id ? array_values(array_intersect(Access::grantable(), $custom->permissions)) : [];
+    }
+
+    public function allows(string $permission): bool
+    {
+        return in_array($permission, $this->permissions(), true);
     }
 
     public function scopeForCompany($query, int $companyId)
