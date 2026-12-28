@@ -80,9 +80,10 @@ class ItemController extends Controller
                     throw new RuleViolationException("The {$locked} setting cannot change once the item has stock history.");
                 }
             }
+            $before = $item->getRawOriginal();
             $item->update($this->attributes($data));
             $this->syncChildren($item, $data);
-            $audit->log('updated', "Item {$item->sku} {$item->name}", 'item', $item->id);
+            $audit->log('updated', "Item {$item->sku} {$item->name}", 'item', $item->id, $audit->diff($item, $before));
 
             return $item;
         });

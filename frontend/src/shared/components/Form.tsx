@@ -9,12 +9,14 @@ export type Field = {
     options?: [string | number, string][];
     required?: boolean;
     hint?: string;
+    /** Shown in place of the hint, in red, and marks the box as wrong. */
+    error?: string;
     wide?: boolean;
 };
 
 export function Input({ field, value, onChange }: { field: Field; value: any; onChange: (v: any) => void }) {
     const { type = "text", name, required } = field;
-    const common = { id: name, name, required };
+    const common = { id: name, name, required, "aria-invalid": field.error ? true : undefined };
     return (
         <label className={`field ${field.wide || type === "textarea" ? "wide" : ""} ${type === "checkbox" ? "check" : ""}`}>
             <span>
@@ -44,7 +46,7 @@ export function Input({ field, value, onChange }: { field: Field; value: any; on
                     onChange={(e) => onChange(e.target.value)}
                 />
             )}
-            {field.hint && <small className="muted">{field.hint}</small>}
+            {field.error ? <small className="bad">{field.error}</small> : field.hint && <small className="muted">{field.hint}</small>}
         </label>
     );
 }

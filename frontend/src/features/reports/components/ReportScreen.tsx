@@ -5,10 +5,12 @@ import { reportFileUrl } from "@/features/reports/api";
 import { useReport } from "@/features/reports/hooks/useReports";
 import { ExportMenu, type FileFormat } from "@/shared/components/ExportMenu";
 import { PageHead } from "@/shared/components/PageHead";
+import { PrintMenu } from "@/shared/components/PrintMenu";
 import { State } from "@/shared/components/State";
 import { Table } from "@/shared/components/Table";
 import { usePeriod } from "@/shared/hooks/usePeriod";
 import { download } from "@/shared/lib/api";
+import { printAs } from "@/shared/lib/print";
 import { day, label, money, qty } from "@/shared/lib/format";
 import { toast } from "@/shared/lib/toast";
 import type { Report } from "@/features/reports/types";
@@ -73,7 +75,7 @@ export default function ReportScreen() {
                 {picker}
                 {filtering && <button onClick={() => setFilters({})}>Clear filters</button>}
                 {filtering ? <ExportMenu onPick={save} /> : <ExportMenu href={(format) => reportFileUrl(key, query).replace("format=csv", `format=${format}`)} />}
-                <button onClick={() => window.print()}>Print</button>
+                <PrintMenu onPick={printAs} />
             </PageHead>
             <Table rows={rows} columns={columns} empty="Nothing in this period." />
         </>

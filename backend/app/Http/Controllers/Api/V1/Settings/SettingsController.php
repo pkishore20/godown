@@ -28,8 +28,9 @@ class SettingsController extends Controller
             $known = array_intersect_key($data['settings'], Company::DEFAULT_SETTINGS);
             $data['settings'] = array_merge($company->settings ?? [], $known);
         }
+        $before = $company->getRawOriginal();
         $company->update($data);
-        $audit->log('updated', 'Company settings changed');
+        $audit->log('updated', 'Company settings changed', null, null, $audit->diff($company, $before));
 
         return $company;
     }
@@ -63,10 +64,11 @@ class SettingsController extends Controller
         if ($data['custom_role_id']) {
             $data['role'] = 'custom';
         }
+        $before = $user->getRawOriginal();
         $user->fill($data);
         $user->company_id = $this->companyId();
         $user->save();
-        $audit->log($id ? 'updated' : 'created', "User {$user->email} ({$user->role->value})", 'user', $user->id);
+        $audit->log($id ? 'updated' : 'created', "User {$user->email} ({$user->role->value})", 'user', $user->id, $id ? $audit->diff($user, $before) : []);
 
         return response()->json($user, $id ? 200 : 201);
     }
@@ -94,7 +96,10 @@ class SettingsController extends Controller
             ]));
         }
 
-        return $query->paginate($this->perPage($request));
+        // Purchase prices stay hidden from roles without the cost permission.
+        $hide = $request->user()->allows('costs.view') ? [] : ['purchase_price', 'avg_cost'];
+
+        return $query->paginate($this->perPage($request))->through(fn (ActivityLog $a) => collect($a->toArray())->except('field_changes')->all() + ['changes' => $a->changesWithout($hide)]);
     }
 
     public function plan()

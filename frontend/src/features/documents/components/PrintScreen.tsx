@@ -1,11 +1,13 @@
 "use client";
-import { useParams, useSearchParams } from "next/navigation";
-import { Suspense } from "react";
+import { useParams, usePathname, useRouter, useSearchParams } from "next/navigation";
+import { Suspense, useEffect } from "react";
 import { Letterhead } from "@/shared/components/Letterhead";
+import { PaperSwitch } from "@/shared/components/PrintMenu";
 import { State } from "@/shared/components/State";
 import { DOCS } from "@/shared/constants/documents";
 import { usePrintData } from "@/shared/hooks/usePrintData";
 import { day, money, qty } from "@/shared/lib/format";
+import { autoPrint, printAs } from "@/shared/lib/print";
 import { rupeesInWords } from "@/shared/lib/words";
 import type { DocDetail } from "@/features/documents/types";
 import type { DocType } from "@/shared/types";
@@ -13,16 +15,22 @@ import { fullAddress } from "@/shared/lib/address";
 
 function Print() {
     const { id } = useParams<{ id: string }>();
+    const router = useRouter();
+    const path = usePathname();
     const roll = useSearchParams().get("size") === "roll";
     const { company, data: d, error } = usePrintData<DocDetail>(`documents/${id}`);
+    const ready = !!d && !!company;
+    useEffect(() => autoPrint(roll ? "roll" : "a4", ready), [ready, roll]);
+    const auto = useSearchParams().get("auto") === "1";
     if (!d || !company) return <State error={error} loading />;
     const meta = DOCS[d.type as DocType];
     // The server leaves money off purchase papers for roles that may not see costs.
     const priced = d.type !== "delivery_challan" && d.total !== undefined;
     return (
         <main>
-            <div className="print-bar">
-                <button className="primary" onClick={() => window.print()}>
+            <div className="print-bar" style={auto ? { display: "none" } : undefined}>
+                <PaperSwitch size={roll ? "roll" : "a4"} onChange={(size) => router.replace(`${path}?size=${size}`)} />
+                <button className="primary" onClick={() => printAs(roll ? "roll" : "a4")}>
                     Print or save as PDF
                 </button>
             </div>

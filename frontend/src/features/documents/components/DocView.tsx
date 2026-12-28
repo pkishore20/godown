@@ -10,8 +10,9 @@ import { Badge } from "@/shared/components/Badge";
 import { Form } from "@/shared/components/Form";
 import { Modal } from "@/shared/components/Modal";
 import { PageHead } from "@/shared/components/PageHead";
+import { PrintMenu } from "@/shared/components/PrintMenu";
+import { printInFrame } from "@/shared/lib/print";
 import QrImage from "@/shared/components/QrImage";
-import { Stat } from "@/shared/components/Stat";
 import { State } from "@/shared/components/State";
 import { Table } from "@/shared/components/Table";
 import { Tag } from "@/shared/components/Tag";
@@ -103,14 +104,7 @@ export default function DocView({ id }: { id: string }) {
                     </button>
                 )}
                 {can(`${meta.module}.activity`) && <button onClick={() => setModal("log")}>Activity log</button>}
-                <a className="button" href={`/print/${id}`} target="_blank">
-                    Print
-                </a>
-                {type === "invoice" && (
-                    <a className="button" href={`/print/${id}?size=roll`} target="_blank">
-                        80 mm bill
-                    </a>
-                )}
+                <PrintMenu onPick={(size) => printInFrame(`/print/${id}?size=${size}&auto=1`)} />
                 {open && can(`${meta.module}.delete`) && (
                     <button className="danger" onClick={() => setModal("cancel")}>
                         Cancel
@@ -118,50 +112,33 @@ export default function DocView({ id }: { id: string }) {
                 )}
             </PageHead>
 
-            <div className="stats">
-                {showMoney && <Stat title="Total" value={money(doc.total)} />}
-                {payable && (
-                    <Stat
-                        title="Still due"
-                        value={money(doc.balance)}
-                        tone={doc.balance > 0 ? "bad" : "good"}
-                        sub={doc.due_date ? `Due ${day(doc.due_date)}` : undefined}
+            <div className="doc-page">
+                <div className="doc-main">
+                    <Table
+                        rows={doc.lines}
+                        columns={[
+                            {
+                                head: "Item",
+                                cell: (l: DocLine) => (
+                                    <>
+                                        {l.item ? <Link href={`/items/${l.item_id}`}>{l.description}</Link> : l.description}{" "}
+                                        {l.item && <Tag>{l.item.sku}</Tag>}
+                                        {l.batch && <small> · batch {l.batch.batch_no}</small>}
+                                    </>
+                                ),
+                            },
+                            { head: "Qty", num: true, cell: (l: DocLine) => (l.item ? `${qty(l.qty)} ${l.unit}` : qty(l.qty)) },
+                            ...(meta.next.length ? [{ head: "Carried forward", num: true, cell: (l: DocLine) => qty(l.fulfilled_qty) }] : []),
+                            ...(showMoney
+                                ? [
+                                      { head: "Price", num: true, cell: (l: DocLine) => money(l.price) },
+                                      { head: "Discount (₹)", num: true, cell: (l: DocLine) => money(l.qty * l.price - l.taxable) },
+                                  ]
+                                : []),
+                            { head: "GST %", num: true, cell: (l: DocLine) => qty(l.tax_rate) },
+                            ...(showMoney ? [{ head: "Amount", num: true, cell: (l: DocLine) => money(l.total) }] : []),
+                        ]}
                     />
-                )}
-                <Stat title="Warehouse" value={doc.warehouse.name} />
-                {doc.source && (
-                    <Stat title="Raised from" value={<Link href={docPath(doc.source.type, doc.source.id)}>{doc.source.number}</Link>} />
-                )}
-            </div>
-
-            <Table
-                rows={doc.lines}
-                columns={[
-                    {
-                        head: "Item",
-                        cell: (l: DocLine) => (
-                            <>
-                                {l.item ? <Link href={`/items/${l.item_id}`}>{l.description}</Link> : l.description}{" "}
-                                {l.item && <Tag>{l.item.sku}</Tag>}
-                                {l.batch && <small> · batch {l.batch.batch_no}</small>}
-                            </>
-                        ),
-                    },
-                    { head: "Qty", num: true, cell: (l: DocLine) => (l.item ? `${qty(l.qty)} ${l.unit}` : qty(l.qty)) },
-                    ...(meta.next.length ? [{ head: "Carried forward", num: true, cell: (l: DocLine) => qty(l.fulfilled_qty) }] : []),
-                    ...(showMoney
-                        ? [
-                              { head: "Price", num: true, cell: (l: DocLine) => money(l.price) },
-                              { head: "Discount (₹)", num: true, cell: (l: DocLine) => money(l.qty * l.price - l.taxable) },
-                          ]
-                        : []),
-                    { head: "GST %", num: true, cell: (l: DocLine) => qty(l.tax_rate) },
-                    ...(showMoney ? [{ head: "Amount", num: true, cell: (l: DocLine) => money(l.total) }] : []),
-                ]}
-            />
-
-            <div className="cols">
-                <div>
                     {doc.children.length > 0 && (
                         <div className="card">
                             <h2>Raised from this</h2>
@@ -175,19 +152,6 @@ export default function DocView({ id }: { id: string }) {
                             </ul>
                         </div>
                     )}
-                    {doc.payments.length > 0 && (
-                        <div className="card">
-                            <h2>Payments</h2>
-                            <ul className="plain">
-                                {doc.payments.map((p, i) => (
-                                    <li key={i}>
-                                        <Tag>{p.number}</Tag> {day(p.date)} · {label(p.method)} ·{" "}
-                                        <span className="mono">{money(p.amount)}</span>
-                                    </li>
-                                ))}
-                            </ul>
-                        </div>
-                    )}
                     {(doc.notes || doc.meta?.cancel_reason) && (
                         <div className="card">
                             {doc.notes}
@@ -195,49 +159,91 @@ export default function DocView({ id }: { id: string }) {
                         </div>
                     )}
                 </div>
-                {showMoney && (
-                    <div className="card totals">
-                        <div>
-                            <span>Taxable</span>
-                            <span className="mono">{money(doc.taxable)}</span>
-                        </div>
-                        {doc.igst > 0 ? (
+                <aside className="doc-side">
+                    <section className="card doc-summary">
+                        <h2>Summary</h2>
+                        <dl className="facts-rows">
                             <div>
-                                <span>IGST</span>
-                                <span className="mono">{money(doc.igst)}</span>
+                                <dt>Warehouse</dt>
+                                <dd>{doc.warehouse.name}</dd>
                             </div>
-                        ) : (
-                            <>
+                            {payable && doc.due_date && doc.status !== "cancelled" && (
                                 <div>
-                                    <span>CGST</span>
-                                    <span className="mono">{money(doc.cgst)}</span>
+                                    <dt>Due date</dt>
+                                    <dd>{day(doc.due_date)}</dd>
                                 </div>
+                            )}
+                            {doc.source && (
                                 <div>
-                                    <span>SGST</span>
-                                    <span className="mono">{money(doc.sgst)}</span>
+                                    <dt>Raised from</dt>
+                                    <dd>
+                                        <Link href={docPath(doc.source.type, doc.source.id)}>{doc.source.number}</Link>
+                                    </dd>
                                 </div>
-                            </>
-                        )}
-                        {doc.shipping > 0 && (
-                            <div>
-                                <span>Shipping charges</span>
-                                <span className="mono">{money(doc.shipping)}</span>
+                            )}
+                        </dl>
+                        {showMoney && (
+                            <div className="totals">
+                                <div>
+                                    <span>Taxable</span>
+                                    <span className="mono">{money(doc.taxable)}</span>
+                                </div>
+                                {doc.igst > 0 ? (
+                                    <div>
+                                        <span>IGST</span>
+                                        <span className="mono">{money(doc.igst)}</span>
+                                    </div>
+                                ) : (
+                                    <>
+                                        <div>
+                                            <span>CGST</span>
+                                            <span className="mono">{money(doc.cgst)}</span>
+                                        </div>
+                                        <div>
+                                            <span>SGST</span>
+                                            <span className="mono">{money(doc.sgst)}</span>
+                                        </div>
+                                    </>
+                                )}
+                                {doc.shipping > 0 && (
+                                    <div>
+                                        <span>Shipping charges</span>
+                                        <span className="mono">{money(doc.shipping)}</span>
+                                    </div>
+                                )}
+                                {doc.round_off !== 0 && (
+                                    <div>
+                                        <span>Round off</span>
+                                        <span className="mono">{money(doc.round_off)}</span>
+                                    </div>
+                                )}
+                                <div>
+                                    <span>Total</span>
+                                    <span>{money(doc.total)}</span>
+                                </div>
                             </div>
                         )}
-                        {doc.round_off !== 0 && (
-                            <div>
-                                <span>Round off</span>
-                                <span className="mono">{money(doc.round_off)}</span>
+                        {payable && doc.status !== "cancelled" && (
+                            <div className={`due-box ${doc.balance > 0 ? "bad" : "good"}`}>
+                                <span>Still due</span>
+                                <b>{money(doc.balance)}</b>
                             </div>
                         )}
-                        <div>
-                            <span>Total</span>
-                            <span>{money(doc.total)}</span>
+                    </section>
+                    {doc.payments.length > 0 && (
+                        <div className="card">
+                            <h2>Payments</h2>
+                            <ul className="plain">
+                                {doc.payments.map((p, i) => (
+                                    <li key={i}>
+                                        <Tag>{p.number}</Tag> {day(p.date)} · {label(p.method)} · <span className="mono">{money(p.amount)}</span>
+                                    </li>
+                                ))}
+                            </ul>
                         </div>
-                    </div>
-                )}
+                    )}
+                </aside>
             </div>
-
             {modal === "log" && <ActivityModal path={`documents/${doc.id}/activity`} name={doc.number} onClose={() => setModal(null)} />}
             {modal === "cancel" && (
                 <Modal title={`Cancel ${doc.number}`} onClose={() => setModal(null)}>

@@ -13,10 +13,18 @@ const ceiling = (max: number) => {
     const step = 10 ** Math.floor(Math.log10(max));
     return [1, 2, 4, 5, 8, 10].map((n) => n * step).find((n) => n >= max)!;
 };
-const short = (v: number) => (v >= 1e7 ? `${+(v / 1e7).toFixed(1)}Cr` : v >= 1e5 ? `${+(v / 1e5).toFixed(1)}L` : v >= 1e3 ? `${+(v / 1e3).toFixed(1)}k` : String(+v.toFixed(1)));
+const short = (v: number) =>
+    v >= 1e7 ? `${+(v / 1e7).toFixed(1)}Cr` : v >= 1e5 ? `${+(v / 1e5).toFixed(1)}L` : v >= 1e3 ? `${+(v / 1e3).toFixed(1)}k` : String(+v.toFixed(1));
 
 /** One year, month by month, as lines. Point at a month to read it. */
-export default function TrendChart({ title, year, onYear, lines, format, note }: {
+export default function TrendChart({
+    title,
+    year,
+    onYear,
+    lines,
+    format,
+    note,
+}: {
     title: string;
     year: number;
     onYear: (year: number) => void;
@@ -41,6 +49,8 @@ export default function TrendChart({ title, year, onYear, lines, format, note }:
         setAt(Math.min(11, Math.max(0, Math.round(((from - PAD.left) / (width - PAD.left - PAD.right)) * 11))));
     };
     const thisYear = new Date().getFullYear();
+    // Every month of every line is zero, once the figures have arrived.
+    const empty = lines.some((l) => l.values) && lines.every((l) => (l.values ?? []).every((v) => v === 0));
 
     return (
         <section className="card trend">
@@ -65,7 +75,20 @@ export default function TrendChart({ title, year, onYear, lines, format, note }:
                 {note && <span className="pill grey">{note}</span>}
             </div>
             <div ref={box} className="trend-plot">
-                <svg width={width} height={HEIGHT} role="img" aria-label={`${title}, month by month in ${year}`} onPointerMove={point} onPointerDown={point} onPointerLeave={() => setAt(null)}>
+                {empty && (
+                    <div className="no-data over">
+                        <span>Data not found</span>
+                    </div>
+                )}
+                <svg
+                    width={width}
+                    height={HEIGHT}
+                    role="img"
+                    aria-label={`${title}, month by month in ${year}`}
+                    onPointerMove={point}
+                    onPointerDown={point}
+                    onPointerLeave={() => setAt(null)}
+                >
                     {[0, 1, 2, 3, 4].map((n) => (
                         <g key={n}>
                             <line className="grid" x1={PAD.left} x2={width - PAD.right} y1={y((top * n) / 4)} y2={y((top * n) / 4)} />

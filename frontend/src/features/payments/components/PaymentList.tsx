@@ -12,7 +12,7 @@ import { Tag } from "@/shared/components/Tag";
 import { useAction } from "@/shared/hooks/useAction";
 import { useSession } from "@/shared/hooks/useSession";
 import { filterQuery } from "@/shared/lib/filters";
-import { label, money } from "@/shared/lib/format";
+import { day, label, money } from "@/shared/lib/format";
 import type { Payment } from "@/features/payments/types";
 
 export default function PaymentList({ direction }: { direction: "in" | "out" }) {
@@ -61,7 +61,9 @@ export default function PaymentList({ direction }: { direction: "in" | "out" }) 
                 empty="No payments recorded yet."
                 columns={[
                     { head: "Number", sort: "number", cell: (r) => <Tag>{r.number}</Tag> },
+                    { head: "Date", sort: "date", cell: (r) => day(r.date) },
                     { head: direction === "in" ? "From" : "To", sort: "party", cell: (r) => r.party?.name ?? "Walk-in" },
+                    { head: "Mode", sort: "method", cell: (r) => (r.method === "upi" ? "UPI" : label(r.method)) },
                     { head: "Amount", sort: "amount", num: true, cell: (r) => money(r.amount) },
                     {
                         head: "",

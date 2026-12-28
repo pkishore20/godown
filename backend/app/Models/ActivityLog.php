@@ -14,6 +14,22 @@ class ActivityLog extends Model
 
     public const UPDATED_AT = null;
 
+    protected $casts = ['field_changes' => 'array'];
+
+    /**
+     * The recorded changes without the fields this viewer may not see.
+     *
+     * @param  list<string>  $hide  field keys
+     * @return list<array{field: string, old: ?string, new: ?string}>
+     */
+    public function changesWithout(array $hide = []): array
+    {
+        return collect($this->field_changes ?? [])
+            ->reject(fn (array $c) => in_array($c['key'] ?? '', $hide, true))
+            ->map(fn (array $c) => ['field' => $c['field'], 'old' => $c['old'], 'new' => $c['new']])
+            ->values()->all();
+    }
+
     /** @return BelongsTo<User, $this> */
     public function user(): BelongsTo
     {

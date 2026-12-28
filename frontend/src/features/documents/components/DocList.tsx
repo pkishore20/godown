@@ -9,10 +9,9 @@ import { List } from "@/shared/components/List";
 import { PageHead } from "@/shared/components/PageHead";
 import { Tag } from "@/shared/components/Tag";
 import { DOCS, docPath } from "@/shared/constants/documents";
-import { useAll } from "@/shared/hooks/useApi";
 import { useSession } from "@/shared/hooks/useSession";
 import { filterQuery } from "@/shared/lib/filters";
-import { label, money } from "@/shared/lib/format";
+import { day, label, money } from "@/shared/lib/format";
 import type { Doc } from "@/features/documents/types";
 import type { DocType } from "@/shared/types";
 
@@ -20,7 +19,6 @@ export default function DocList({ type }: { type: DocType }) {
     const meta = DOCS[type];
     const { can } = useSession();
     const [filter, setFilter] = useState<Record<string, string>>({});
-    const { data: parties } = useAll<{ id: number; name: string }>(`parties?type=${meta.party}`);
     const query = filterQuery(filter);
     const showMoney = meta.module === "sales" || can("costs.view");
     const statuses =
@@ -42,11 +40,6 @@ export default function DocList({ type }: { type: DocType }) {
                     <Filter
                         groups={[
                             { key: "date", text: "Date", date: true },
-                            {
-                                key: "party_id",
-                                text: meta.party === "customer" ? "Customer" : "Supplier",
-                                options: (parties?.data ?? []).map((p) => ({ value: String(p.id), text: p.name })),
-                            },
                             { key: "status", text: "Status", options: statuses.map((v) => ({ value: v, text: label(v) })) },
                         ]}
                         value={filter}
@@ -75,10 +68,10 @@ export default function DocList({ type }: { type: DocType }) {
                 href={(r) => docPath(type, r.id)}
                 columns={[
                     { head: "Number", sort: "number", cell: (r) => <Tag>{r.number}</Tag> },
+                    { head: "Date", sort: "date", cell: (r) => day(r.date) },
                     { head: meta.party === "customer" ? "Customer" : "Supplier", sort: "party", cell: (r) => r.party?.name ?? "Walk-in" },
-                    showMoney
-                        ? { head: "Amount", sort: "total", num: true, cell: (r) => money(r.total) }
-                        : { head: "Status", sort: "status", cell: (r) => <Badge value={r.status} /> },
+                    { head: "Status", sort: "status", cell: (r) => <Badge value={r.status} /> },
+                    ...(showMoney ? [{ head: "Amount", sort: "total", num: true, cell: (r: Doc) => money(r.total) }] : []),
                 ]}
             />
         </>

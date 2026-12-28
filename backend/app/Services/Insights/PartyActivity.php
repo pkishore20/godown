@@ -18,7 +18,7 @@ use Illuminate\Support\Facades\Gate;
  */
 class PartyActivity
 {
-    /** @return list<array{id: int, at: string, title: string, detail: ?string, link: ?string, by: string}> */
+    /** @return list<array{id: int, at: string, title: string, detail: ?string, link: ?string, by: string, changes?: list<array{field: string, old: ?string, new: ?string}>}> */
     public function for(Party $party, User $user): array
     {
         $kind = $party->type === 'customer' ? 'Customer' : 'Vendor';
@@ -39,7 +39,7 @@ class PartyActivity
             ->orWhere(fn ($q) => $q->where('subject_type', 'payment')->whereIn('subject_id', $payments->keys()))
             ->orWhere(fn ($q) => $q->where('subject_type', 'expense')->whereIn('subject_id', $expenses->keys())));
 
-        $entries = $logs->map(fn (ActivityLog $log) => $this->entry($log, $kind, $money, $documents, $payments, $expenses));
+        $entries = $logs->map(fn (ActivityLog $log) => $this->entry($log, $kind, $money, $documents, $payments, $expenses, $money ? [] : ['opening_balance']));
 
         // Imported and older records have no "added" entry of their own.
         if ($entries->count() < 200 && ! $logs->contains(fn (ActivityLog $l) => $l->subject_type === 'party' && $l->action === 'created')) {
@@ -52,7 +52,7 @@ class PartyActivity
     /**
      * One bill, order or invoice: what happened to it, the papers raised from it and its payments.
      *
-     * @return list<array{id: int, at: string, title: string, detail: ?string, link: ?string, by: string}>
+     * @return list<array{id: int, at: string, title: string, detail: ?string, link: ?string, by: string, changes?: list<array{field: string, old: ?string, new: ?string}>}>
      */
     public function document(Document $doc, User $user): array
     {
@@ -88,8 +88,8 @@ class PartyActivity
         return ActivityLog::with('user.customRole')->where($which)->orderByDesc('id')->limit(200)->get();
     }
 
-    /** @return array{id: int, at: string, title: string, detail: ?string, link: ?string, by: string} */
-    private function entry(ActivityLog $log, string $kind, bool $money, Collection $documents, Collection $payments, Collection $expenses): array
+    /** @return array{id: int, at: string, title: string, detail: ?string, link: ?string, by: string, changes?: list<array{field: string, old: ?string, new: ?string}>} */
+    private function entry(ActivityLog $log, string $kind, bool $money, Collection $documents, Collection $payments, Collection $expenses, array $hide = []): array
     {
         $detail = $link = null;
         if ($log->subject_type === 'document') {
@@ -126,7 +126,8 @@ class PartyActivity
             };
         }
 
-        return ['id' => $log->id, 'at' => $log->created_at->toIso8601String(), 'title' => $title, 'detail' => $detail, 'link' => $link, 'by' => $this->who($log->user)];
+        return ['id' => $log->id, 'at' => $log->created_at->toIso8601String(), 'title' => $title, 'detail' => $detail, 'link' => $link, 'by' => $this->who($log->user),
+            'changes' => $log->subject_type === 'party' ? $log->changesWithout($hide) : []];
     }
 
     private function who(?User $user): string

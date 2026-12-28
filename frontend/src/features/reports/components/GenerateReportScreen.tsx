@@ -1,11 +1,13 @@
 "use client";
 import Link from "next/link";
-import { useRouter } from "next/navigation";
+import { useRouter, useSearchParams } from "next/navigation";
 import { useState, type FormEvent } from "react";
 import { useReports } from "@/features/reports/hooks/useReports";
+import { Icon } from "@/shared/components/Icon";
 import { PageHead } from "@/shared/components/PageHead";
 import { State } from "@/shared/components/State";
 import { useAction } from "@/shared/hooks/useAction";
+import { useSession } from "@/shared/hooks/useSession";
 import { useApi } from "@/shared/hooks/useApi";
 import { api } from "@/shared/lib/api";
 import { label, today } from "@/shared/lib/format";
@@ -41,7 +43,9 @@ function Checks({ options, chosen, onChange }: { options: string[]; chosen: stri
 export default function GenerateReportScreen() {
     const router = useRouter();
     const { data: kinds, error } = useReports();
-    const [report, setReport] = useState("");
+    // The report is chosen on the boxes page and arrives in the address.
+    const report = useSearchParams().get("report") ?? "";
+    const { can } = useSession();
     const [range, setRange] = useState("month");
     const [format, setFormat] = useState("csv");
     const [custom, setCustom] = useState({ from: "", to: "" });
@@ -61,13 +65,6 @@ export default function GenerateReportScreen() {
     const suggested = report ? [title.split(" ").map(label).join(""), dates.from?.replace(/-/g, ""), to?.replace(/-/g, "")].filter(Boolean).join("_") : "";
     const chosen = columns ?? options?.columns ?? [];
 
-    const pickReport = (key: string) => {
-        setReport(key);
-        setColumns(null);
-        setOnly([]);
-        setAmount({ min: "", max: "" });
-        setName(null);
-    };
     const generate = async (e: FormEvent) => {
         e.preventDefault();
         const num = (v: string) => (v === "" ? undefined : Number(v));
@@ -91,24 +88,28 @@ export default function GenerateReportScreen() {
 
     if (!kinds) return <State error={error} loading />;
 
+    // No report chosen yet: one box for each kind of report.
+    if (!report || !title)
+        return (
+            <>
+                <PageHead title="Generate report" note="Choose a report." />
+                <div className="report-boxes">
+                    {kinds.map((k) => (
+                        <Link key={k.key} href={can("reports.create") ? `/reports/generate?report=${k.key}` : `/reports/${k.key}`}>
+                            <Icon d="M6 3h9l4 4v14H6zM9 12h7M9 16h7" />
+                            <strong>{k.title}</strong>
+                            <small>{can("reports.create") ? "Generate" : "Open"}</small>
+                        </Link>
+                    ))}
+                </div>
+            </>
+        );
+
     return (
         <form onSubmit={generate}>
-            <PageHead title="Generate report" />
+            <PageHead title={title} note="Generate report" />
             <section className="card">
                 <div className="one-line">
-                    <label className="field">
-                        <span>
-                            Report type <em>*</em>
-                        </span>
-                        <select required value={report} onChange={(e) => pickReport(e.target.value)}>
-                            <option value="">Choose…</option>
-                            {kinds.map((k) => (
-                                <option key={k.key} value={k.key}>
-                                    {k.title}
-                                </option>
-                            ))}
-                        </select>
-                    </label>
                     <label className="field">
                         <span>
                             File name <em>*</em>
@@ -207,7 +208,7 @@ export default function GenerateReportScreen() {
             )}
 
             <div className="save-bar">
-                <Link className="button" href="/reports/saved">
+                <Link className="button" href="/reports/generate">
                     Cancel
                 </Link>
                 <button className="primary" disabled={busy || !report || !chosen.length}>

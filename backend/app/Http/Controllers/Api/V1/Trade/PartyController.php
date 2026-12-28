@@ -82,8 +82,9 @@ class PartyController extends Controller
         if (empty($data['state_code']) && ! empty($data['gstin'])) {
             $data['state_code'] = substr($data['gstin'], 0, 2);
         }
+        $before = $party->getRawOriginal();
         $party->fill($data)->save();
-        $audit->log($id ? 'updated' : 'created', ucfirst($party->type)." {$party->name}", 'party', $party->id);
+        $audit->log($id ? 'updated' : 'created', ucfirst($party->type)." {$party->name}", 'party', $party->id, $id ? $audit->diff($party, $before) : []);
 
         return response()->json($party, $id ? 200 : 201);
     }

@@ -77,8 +77,9 @@ class AccountsController extends Controller
         Branch::findOrFail($data['branch_id']);
         $data['tax_amount'] ??= 0;
         $expense = $id ? Expense::findOrFail($id) : new Expense;
+        $before = $expense->getRawOriginal();
         $expense->fill($data)->save();
-        $audit->log($id ? 'updated' : 'created', "Expense {$expense->category} {$expense->amount}", 'expense', $expense->id);
+        $audit->log($id ? 'updated' : 'created', "Expense {$expense->category} {$expense->amount}", 'expense', $expense->id, $id ? $audit->diff($expense, $before) : []);
 
         return response()->json($expense, $id ? 200 : 201);
     }

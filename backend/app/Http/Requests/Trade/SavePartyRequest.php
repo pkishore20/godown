@@ -15,6 +15,14 @@ class SavePartyRequest extends FormRequest
         }
     }
 
+    /** @return array<string, string> */
+    public function messages(): array
+    {
+        return [
+            'ifsc_code.regex' => 'The IFSC code must have 11 characters: 4 letters (the bank), the digit 0, then 6 letters or digits, like SBIN0001234.',
+        ];
+    }
+
     /** @return array<string, mixed> */
     public function rules(): array
     {

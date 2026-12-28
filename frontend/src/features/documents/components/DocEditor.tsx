@@ -3,8 +3,8 @@ import { useRouter, useSearchParams } from "next/navigation";
 import { useEffect, useMemo, useRef, useState, type FormEvent } from "react";
 import { createDoc } from "@/features/documents/api";
 import BillUpload from "@/features/documents/components/BillUpload";
+import PartyPicker from "@/features/documents/components/PartyPicker";
 import ItemPicker, { itemLabel } from "@/features/documents/components/ItemPicker";
-import UnitSelect from "@/features/documents/components/UnitSelect";
 import { useDoc } from "@/features/documents/hooks/useDocuments";
 import { parseBill } from "@/features/documents/lib/parseBill";
 import { useBatches, useItems, usePriceLists } from "@/features/items/hooks/useItems";
@@ -304,19 +304,15 @@ export default function DocEditor({ type }: { type: DocType }) {
                                     {partyName}
                                     {type !== "invoice" && <em> *</em>}
                                 </span>
-                                <select
+                                <PartyPicker
+                                    parties={parties.data}
                                     value={head.party_id}
+                                    type={meta.party}
+                                    emptyLabel={type === "invoice" ? "Walk-in customer" : `Search ${partyName.toLowerCase()}…`}
                                     required={type !== "invoice" && !(type === "credit_note" && source && !source.party_id)}
                                     disabled={!!source?.party_id}
-                                    onChange={(e) => chooseParty(e.target.value)}
-                                >
-                                    <option value="">{type === "invoice" ? "Walk-in customer" : "Choose…"}</option>
-                                    {parties.data.map((p) => (
-                                        <option key={p.id} value={p.id}>
-                                            {p.name}
-                                        </option>
-                                    ))}
-                                </select>
+                                    onChange={chooseParty}
+                                />
                             </label>
                             {type === "invoice" && !head.party_id && (
                                 <label className="field">
@@ -464,24 +460,18 @@ export default function DocEditor({ type }: { type: DocType }) {
                                                         )}
                                                     </td>
                                                     <td data-label="Quantity">
-                                                        <input
-                                                            aria-label="Quantity"
-                                                            type="number"
-                                                            step="any"
-                                                            min="0.001"
-                                                            required
-                                                            value={l.qty}
-                                                            onChange={(e) => set(i, { qty: e.target.value })}
-                                                        />
-                                                        {item && (
-                                                            <UnitSelect
-                                                                item={item}
-                                                                fallback={[item.unit]}
-                                                                value={l.unit}
-                                                                disabled={!!source}
-                                                                onChange={(unit, factor) => set(i, { unit, price: String(+((priceOf(item) ?? 0) * factor).toFixed(2)) })}
+                                                        <span className="unit-in">
+                                                            <input
+                                                                aria-label="Quantity"
+                                                                type="number"
+                                                                step="any"
+                                                                min="0.001"
+                                                                required
+                                                                value={l.qty}
+                                                                onChange={(e) => set(i, { qty: e.target.value })}
                                                             />
-                                                        )}
+                                                            {item && <span className="unit">{l.unit}</span>}
+                                                        </span>
                                                     </td>
                                                     <td data-label="Rate (₹)">
                                                         <input

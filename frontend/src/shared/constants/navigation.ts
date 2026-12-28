@@ -103,9 +103,8 @@ export const MODULES: Module[] = [
         ],
     },
     { href: "/reports", text: "Reports", icon: "M5 21V10m7 11V3m7 18v-7", key: "r", perm: "reports.*", links: [
-            { href: "/reports", text: "All reports" },
+            { href: "/reports/generate", text: "Generate report" },
             { href: "/reports/saved", text: "Saved reports" },
-            { href: "/reports/generate", text: "Generate report", perm: "reports.create" },
         ] },
     {
         href: "/access",

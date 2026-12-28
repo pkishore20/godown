@@ -4,7 +4,7 @@ import { useState, type CSSProperties } from "react";
 import TrendChart from "@/features/dashboard/components/TrendChart";
 import { useInventory } from "@/features/dashboard/hooks/useDashboard";
 import { PageHead } from "@/shared/components/PageHead";
-import { State } from "@/shared/components/State";
+import { NoData, State } from "@/shared/components/State";
 import { useApi } from "@/shared/hooks/useApi";
 import { useSession } from "@/shared/hooks/useSession";
 import { day, money, qty } from "@/shared/lib/format";
@@ -33,16 +33,39 @@ const short = (v: number) => {
     return `${+(v / size).toFixed(1)}${unit}`;
 };
 
-/** Every day of this month with what was sold on it. */
+/** Every day of this month with what was sold or bought on it; a switch picks which. */
 function SalesCalendar({ allowed }: { allowed: string[] }) {
-    const sales = useFigure("sales", "month", allowed);
+    const kinds = [
+        { key: "sales", text: "Sales" },
+        { key: "purchases", text: "Purchase" },
+    ].filter((k) => allowed.includes(k.key));
+    const [pick, setPick] = useState("sales");
+    const kind = kinds.find((k) => k.key === pick) ?? kinds[0];
+    const figure = useFigure("sales", "month", allowed);
+    const bought = useFigure("purchases", "month", allowed);
+    const sales = kind?.key === "purchases" ? bought : figure;
     const today = rangeDates("today").from;
     const month = new Date().toLocaleDateString("en-IN", { month: "long", year: "numeric" });
+    if (!kind) return null;
     return (
         <section className="card">
             <header className="panel-head">
-                <h2>Sales this month</h2>
-                <Link href="/sales/invoice">View all</Link>
+                <h2>{kind.text} this month</h2>
+                {kinds.length > 1 && (
+                    <div className="seg" role="group" aria-label="Show sales or purchase">
+                        {kinds.map((k) => (
+                            <button
+                                key={k.key}
+                                type="button"
+                                className={k.key === kind.key ? "on" : ""}
+                                aria-pressed={k.key === kind.key}
+                                onClick={() => setPick(k.key)}
+                            >
+                                {k.text}
+                            </button>
+                        ))}
+                    </div>
+                )}
             </header>
             {!sales ? (
                 <State loading />
@@ -52,19 +75,23 @@ function SalesCalendar({ allowed }: { allowed: string[] }) {
                         <strong className="mono">{money(sales.value)}</strong>
                         <span className="pill blue">{month}</span>
                     </div>
-                    <ol className="calendar">
-                        {sales.series.map((s) => (
-                            <li
-                                key={s.date}
-                                className={[s.value > 0 && "sold", s.date === today && "today"].filter(Boolean).join(" ")}
-                                title={`${day(s.date)}: ${money(s.value)}`}
-                                aria-label={`${day(s.date)}: ${money(s.value)}`}
-                            >
-                                <span>{s.date.slice(8)}</span>
-                                <b>{s.value > 0 ? `₹${short(s.value)}` : "-"}</b>
-                            </li>
-                        ))}
-                    </ol>
+                    {sales.records === 0 && sales.value === 0 ? (
+                        <NoData />
+                    ) : (
+                        <ol className="calendar">
+                            {sales.series.map((s) => (
+                                <li
+                                    key={s.date}
+                                    className={[s.value > 0 && "sold", s.date === today && "today"].filter(Boolean).join(" ")}
+                                    title={`${day(s.date)}: ${money(s.value)}`}
+                                    aria-label={`${day(s.date)}: ${money(s.value)}`}
+                                >
+                                    <span>{s.date.slice(8)}</span>
+                                    <b>{s.value > 0 ? `₹${short(s.value)}` : "-"}</b>
+                                </li>
+                            ))}
+                        </ol>
+                    )}
                 </>
             )}
         </section>
@@ -72,7 +99,21 @@ function SalesCalendar({ allowed }: { allowed: string[] }) {
 }
 
 /** One of a panel's two subjects: its figure and share, a bar, and two figures under it. */
-function Block({ title, href, value, percent, note, parts }: { title: string; href: string; value: string; percent: number | null; note: string; parts: [string, string][] }) {
+function Block({
+    title,
+    href,
+    value,
+    percent,
+    note,
+    parts,
+}: {
+    title: string;
+    href: string;
+    value: string;
+    percent: number | null;
+    note: string;
+    parts: [string, string][];
+}) {
     return (
         <div className="block">
             <h3>
@@ -113,34 +154,45 @@ function Losses({ allowed }: { allowed: string[] }) {
     const sentBack = useFigure("purchase-returns", period, allowed);
     const returns = allowed.includes("sales-returns") || allowed.includes("purchase-returns");
     if (!returns && !allowed.includes("damaged")) return null;
+    // Nothing damaged or returned in the period, once every figure this role may see has arrived.
+    const seen = [allowed.includes("damaged") && damaged, allowed.includes("sales-returns") && back, allowed.includes("purchase-returns") && sentBack].filter(
+        (f) => f !== false,
+    );
+    const nothingLost = seen.every((f) => f && f.records === 0);
     return (
         <section className="card">
             <Head title="Damaged & returned" period={period} onPeriod={setPeriod} />
-            {allowed.includes("damaged") && (
-                <Block
-                    title="Damaged products"
-                    href="/stock/transfers"
-                    value={damaged ? `${qty(damaged.value)} units` : "-"}
-                    percent={part(damaged?.value, out?.value)}
-                    note="Share of all units that left stock"
-                    parts={[
-                        ["Entries", count(damaged)],
-                        ...(allowed.includes("damage-value") ? ([["Cost", cost ? money(cost.value) : "-"]] as [string, string][]) : []),
-                    ]}
-                />
-            )}
-            {returns && (
-                <Block
-                    title="Returned products"
-                    href={allowed.includes("sales-returns") ? "/sales/credit_note" : "/purchases/debit_note"}
-                    value={back ? money(back.value) : "-"}
-                    percent={part(back?.value, sales?.value)}
-                    note="Sales returns as a share of sales"
-                    parts={[
-                        ["From customers", count(back)],
-                        ["To vendors", count(sentBack)],
-                    ]}
-                />
+            {nothingLost ? (
+                <NoData />
+            ) : (
+                <>
+                    {allowed.includes("damaged") && (
+                        <Block
+                            title="Damaged products"
+                            href="/stock/transfers"
+                            value={damaged ? `${qty(damaged.value)} units` : "-"}
+                            percent={part(damaged?.value, out?.value)}
+                            note="Share of all units that left stock"
+                            parts={[
+                                ["Entries", count(damaged)],
+                                ...(allowed.includes("damage-value") ? ([["Cost", cost ? money(cost.value) : "-"]] as [string, string][]) : []),
+                            ]}
+                        />
+                    )}
+                    {returns && (
+                        <Block
+                            title="Returned products"
+                            href={allowed.includes("sales-returns") ? "/sales/credit_note" : "/purchases/debit_note"}
+                            value={back ? money(back.value) : "-"}
+                            percent={part(back?.value, sales?.value)}
+                            note="Sales returns as a share of sales"
+                            parts={[
+                                ["From customers", count(back)],
+                                ["To vendors", count(sentBack)],
+                            ]}
+                        />
+                    )}
+                </>
             )}
         </section>
     );
@@ -168,7 +220,7 @@ function Contacts() {
             {waiting ? (
                 <State error={customers.error ?? vendors.error} loading />
             ) : !rows.length ? (
-                <p className="muted">No customers or vendors yet.</p>
+                <NoData />
             ) : (
                 <ul className="recent">
                     {rows.map((r) => (
@@ -215,11 +267,7 @@ function AccountsCard() {
     // What goes to vendors gives purchase prices away.
     const costs = can("costs.view");
     const parts: [string, number][] = data
-        ? [
-              ["Collected", data.collected],
-              ...(costs ? ([["Paid to vendors", data.paid_out]] as [string, number][]) : []),
-              ["Expenses", data.expenses],
-          ]
+        ? [["Collected", data.collected], ...(costs ? ([["Paid to vendors", data.paid_out]] as [string, number][]) : []), ["Expenses", data.expenses]]
         : [];
     const owed: [string, number][] = data ? [["To collect", data.receivable], ...(costs ? ([["To pay", data.payable]] as [string, number][]) : [])] : [];
     const figures = (rows: [string, number][]) => (
@@ -243,6 +291,8 @@ function AccountsCard() {
             <span className="atm-chip" aria-hidden />
             {!data ? (
                 <State error={error} loading />
+            ) : [data.collected, data.paid_out, data.expenses, data.receivable, data.payable].every((v) => !v) ? (
+                <NoData />
             ) : (
                 <>
                     <div>
@@ -273,7 +323,8 @@ function TradeLines({ allowed }: { allowed: string[] }) {
     const bills = useYear("bills", year, allowed);
     const orders = useYear("purchase-orders", year, allowed);
     const counted = (f: Figure | undefined, one: string) => f && `${qty(f.records)} ${one}${f.records === 1 ? "" : "s"}`;
-    const papers = (first: Figure | undefined, name: string, second: Figure | undefined) => [counted(first, name), counted(second, "order")].filter(Boolean).join(" · ");
+    const papers = (first: Figure | undefined, name: string, second: Figure | undefined) =>
+        [counted(first, name), counted(second, "order")].filter(Boolean).join(" · ");
     const values = (f?: Figure) => f?.series.map((s) => s.value);
     return (
         <TrendChart
@@ -282,8 +333,12 @@ function TradeLines({ allowed }: { allowed: string[] }) {
             onYear={setYear}
             format={money}
             lines={[
-                ...(allowed.includes("sales") ? [{ name: "Sales", tone: "blue" as const, total: sales?.value, values: values(sales), detail: papers(invoices, "invoice", salesOrders) }] : []),
-                ...(allowed.includes("purchases") ? [{ name: "Purchases", tone: "black" as const, total: purchases?.value, values: values(purchases), detail: papers(bills, "bill", orders) }] : []),
+                ...(allowed.includes("sales")
+                    ? [{ name: "Sales", tone: "blue" as const, total: sales?.value, values: values(sales), detail: papers(invoices, "invoice", salesOrders) }]
+                    : []),
+                ...(allowed.includes("purchases")
+                    ? [{ name: "Purchases", tone: "black" as const, total: purchases?.value, values: values(purchases), detail: papers(bills, "bill", orders) }]
+                    : []),
             ]}
         />
     );
@@ -439,18 +494,21 @@ function Overview({ period, onPeriod }: { period: string; onPeriod: (v: string) 
             <div className="overview-row">
                 {can("accounts.analytics") && <AccountsCard />}
                 <section className="card overview">
-                        <header className="panel-head">
-                            <h2>Sales, purchases &amp; stock overview</h2>
-                            <span className="actions">
-                                <select aria-label="Overview period" value={period} onChange={(e) => onPeriod(e.target.value)}>
-                                    {PERIODS.map((p) => (
-                                        <option key={p.value} value={p.value}>
-                                            {p.text}
-                                        </option>
-                                    ))}
-                                </select>
-                            </span>
-                        </header>
+                    <header className="panel-head">
+                        <h2>Sales, purchases &amp; stock overview</h2>
+                        <span className="actions">
+                            <select aria-label="Overview period" value={period} onChange={(e) => onPeriod(e.target.value)}>
+                                {PERIODS.map((p) => (
+                                    <option key={p.value} value={p.value}>
+                                        {p.text}
+                                    </option>
+                                ))}
+                            </select>
+                        </span>
+                    </header>
+                    {visible.every((g) => g.rows.every((r) => !r[1])) && total === 0 ? (
+                        <NoData />
+                    ) : (
                         <div className="overview-body">
                             <div className="bubbles">
                                 <Bubble tone="all" share={total > 0 ? 100 : 0} value={money(total)} text="Total amount" />
@@ -479,12 +537,13 @@ function Overview({ period, onPeriod }: { period: string; onPeriod: (v: string) 
                                 ))}
                             </div>
                         </div>
+                    )}
                 </section>
             </div>
 
             <div className="trio">
                 <Losses allowed={allowed} />
-                {allowed.includes("sales") && <SalesCalendar allowed={allowed} />}
+                {(allowed.includes("sales") || allowed.includes("purchases")) && <SalesCalendar allowed={allowed} />}
                 {(can("sales.view") || can("purchases.view")) && <Contacts />}
             </div>
 
